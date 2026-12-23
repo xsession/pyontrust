@@ -27,6 +27,8 @@ import time
 from collections import defaultdict, deque
 from typing import Any, Callable
 
+from pyontrust.gateway.flowlab_sdr import SDR_BLOCKS, SDR_INVENTED
+
 logger = logging.getLogger("pyontrust.gateway.flowlab_engine")
 
 # Type alias for block handlers
@@ -44,7 +46,7 @@ VERDICT_PORTS = {"threshold": "pass", "assert_check": "pass", "thermal_measure":
 #: Blocks that make their result up: no instrument, no picture is looked at.
 INVENTED_DATA = {"simulated_power", "waveform_gen", "random_data", "ppk2_meter", "ad3_dwf_meter", "sleep_test", "tx_burst_test",
                  "gpio_toggle", "serial_send", "color_detect", "blob_detect", "template_match", "image_threshold", "image_resize",
-                 "image_crop", "aoi_inspect"}
+                 "image_crop", "aoi_inspect"} | SDR_INVENTED
 
 
 class ExecContext:
@@ -2245,6 +2247,8 @@ class FlowLabEngine:
         "can_decode":      _blk_can_decode,
         "can_analyze":     _blk_can_analyze,
         "can_replay":      _blk_can_replay,
+        # Software defined radio (HackRF One), in flowlab_sdr.py
+        **SDR_BLOCKS,
     }
 
     def __init__(self) -> None:

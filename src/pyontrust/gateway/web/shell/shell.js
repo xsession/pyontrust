@@ -68,7 +68,9 @@
     document.title = `pyontrust — ${label}`;
 
     const target = link.getAttribute('href');
+    // Where the frame really is: a link inside a tool may have led it elsewhere, and its src does not follow that.
     const currentPath = (() => {
+      try { return frame.contentWindow.location.pathname; } catch { /* not readable: go by the address it was given */ }
       try { return new URL(frame.src, location.href).pathname; }
       catch { return ''; }
     })();
@@ -106,7 +108,34 @@
   frame.addEventListener('load', () => {
     clearTimeout(loadTimer);
     loading.classList.remove('is-visible');
+    // A link inside a tool may lead to another tool: the list and the header follow the page that is shown.
+    try {
+      const path = frame.contentWindow.location.pathname;
+      const shown = links.find(link => path.startsWith(link.getAttribute('href')));
+      if (shown && shown.dataset.tool !== activeTool) {
+        activeTool = shown.dataset.tool;
+        links.forEach(item => { item.classList.toggle('active', item === shown); item === shown ? item.setAttribute('aria-current', 'page') : item.removeAttribute('aria-current'); });
+        title.textContent = shown.dataset.title || shown.textContent.trim();
+        description.textContent = shown.dataset.description || '';
+        openTool.href = shown.getAttribute('href');
+        history.replaceState({tool: activeTool}, '', `#${activeTool}`);
+      }
+    } catch { /* a page of another origin */ }
   });
+
+  // A tool that needs a Python package which is not installed says so in the list, before it is opened.
+  fetch('/api/health').then(response => response.json()).then(health => {
+    for (const [tool, needs] of Object.entries(health.unavailable || {})) {
+      const link = linkFor(tool);
+      if (!link || link.querySelector('.nav-needs')) continue;
+      const mark = document.createElement('span');
+      mark.className = 'nav-needs';
+      mark.textContent = `needs ${needs}`;
+      mark.title = `The Python package ${needs} is not installed: this tool opens, and says how to install it`;
+      link.classList.add('is-lacking');
+      link.append(mark);
+    }
+  }).catch(() => {});
   window.addEventListener('hashchange', () => selectTool(location.hash, {updateHistory: false}));
   window.addEventListener('popstate', event => selectTool(event.state?.tool || location.hash, {updateHistory: false}));
 

@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SDR — HackRF One — pyontrust</title>
+<style>
+:root {
+  --bg: #1e1e2e; --bg2: #252538; --bg3: #2d2d44; --bg4: #353550;
+  --fg: #cdd6f4; --fg-dim: #8b90a8;
+  --accent: #89b4fa; --green: #a6e3a1; --red: #f38ba8;
+  --yellow: #f9e2af; --peach: #fab387; --mauve: #cba6f7;
+  --teal: #94e2d5; --border: #45475a; --radius: 6px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); }
+.container { max-width: 1500px; margin: 0 auto; padding: 16px 20px; }
+header { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 2px solid var(--teal); margin-bottom: 14px; flex-wrap: wrap; }
+header h1 { color: var(--teal); font-size: 22px; }
+header .sub { color: var(--fg-dim); font-size: 12px; width: 100%; }
+.pill { padding: 3px 12px; border-radius: 12px; font-size: 11px; font-weight: 600; white-space: nowrap; background: rgba(139,144,168,.15); color: var(--fg-dim); }
+.pill.ok { background: rgba(166,227,161,.15); color: var(--green); }
+.pill.run { background: rgba(148,226,213,.18); color: var(--teal); }
+.pill.err { background: rgba(243,139,168,.15); color: var(--red); }
+.pill.sim { background: rgba(249,226,175,.2); color: var(--yellow); }
+#state { margin-left: auto; }
+
+.layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+.card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 14px; }
+.card h3 { color: var(--mauve); font-size: 13px; margin-bottom: 10px; }
+.field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 9px; }
+.field label { font-size: 11px; color: var(--fg-dim); font-weight: 600; display: flex; justify-content: space-between; }
+.field label output { color: var(--fg); font-family: monospace; }
+input, select { background: var(--bg3); border: 1px solid var(--border); color: var(--fg); padding: 6px 9px; border-radius: 4px; font-size: 12px; font-family: monospace; width: 100%; }
+input[type=range] { padding: 0; accent-color: var(--teal); }
+input[type=checkbox] { width: auto; accent-color: var(--teal); }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.check { display: flex; align-items: center; gap: 7px; font-size: 12px; margin-bottom: 9px; }
+.btn { padding: 7px 14px; border: none; border-radius: var(--radius); font-weight: 600; font-size: 12px; cursor: pointer; background: var(--bg4); color: var(--fg); }
+.btn:hover { filter: brightness(1.15); }
+.btn.primary { background: var(--teal); color: #11111b; }
+.btn.danger { background: var(--red); color: #11111b; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.msg { font-size: 12px; color: var(--fg-dim); min-height: 16px; margin-top: 8px; overflow-wrap: anywhere; }
+.msg.error { color: var(--red); }
+.msg.ok { color: var(--green); }
+.banner { display: none; background: rgba(249,226,175,.12); border: 1px solid var(--yellow); color: var(--yellow); border-radius: var(--radius); padding: 8px 12px; font-size: 12px; margin-bottom: 12px; }
+.banner.show { display: block; }
+
+.plot { background: #11111b; border-radius: var(--radius); padding: 6px; position: relative; }
+canvas { display: block; width: 100%; }
+#spec { height: 300px; cursor: crosshair; }
+#fall { height: 220px; margin-top: 4px; }
+#sweep { height: 220px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
+.stat { background: var(--bg3); border-radius: var(--radius); padding: 9px; text-align: center; }
+.stat .val { font-size: 15px; font-weight: 700; color: var(--teal); font-family: monospace; }
+.stat .lbl { font-size: 10px; color: var(--fg-dim); margin-top: 2px; text-transform: uppercase; letter-spacing: .04em; }
+.stat.warn .val { color: var(--red); }
+table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+th, td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--border); font-family: monospace; }
+th { color: var(--fg-dim); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+td button { padding: 2px 8px; font-size: 11px; }
+a { color: var(--accent); }
+audio { width: 100%; margin-top: 8px; height: 34px; }
+.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.hint { font-size: 11px; color: var(--fg-dim); margin-top: 6px; line-height: 1.4; }
+</style>
+  <link rel="stylesheet" href="/static/shell/host-theme.css">
+  <script src="/static/shell/host-theme.js"></script>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>📡 SDR — HackRF One</h1>
+    <span class="pill" id="device">looking for a HackRF…</span>
+    <span class="pill" id="state">stopped</span>
+    <div class="sub">Live spectrum and waterfall, wide sweeps, IQ recordings and FM / AM reception. The same radio and the same signal processing are in FlowLab as the <b>SDR</b> blocks.</div>
+  </header>
+
+  <div class="banner" id="sim-banner">Simulated band — no radio is being measured. An FM station with a 1 kHz tone sits 200 kHz above every round 0.5 MHz, beside two carriers and noise.</div>
+
+  <div class="layout">
+    <aside>
+      <div class="card">
+        <h3>Receiver</h3>
+        <div class="field"><label for="source">Source</label>
+          <select id="source"><option value="hackrf">HackRF One</option><option value="simulated">Simulated band (no radio)</option></select></div>
+        <div class="field"><label for="freq">Centre frequency, MHz</label><input id="freq" type="number" min="1" max="6000" step="0.1" value="100"></div>
+        <div class="two">
+          <div class="field"><label for="rate">Sample rate, MS/s</label>
+            <select id="rate"><option>2</option><option>4</option><option>8</option><option>10</option><option>12.5</option><option>16</option><option>20</option></select></div>
+          <div class="field"><label for="fft">FFT size</label>
+            <select id="fft"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option><option>16384</option></select></div>
+        </div>
+        <div class="field"><label for="lna">LNA (IF) gain <output id="lna-out">16 dB</output></label><input id="lna" type="range" min="0" max="40" step="8" value="16"></div>
+        <div class="field"><label for="vga">VGA (baseband) gain <output id="vga-out">20 dB</output></label><input id="vga" type="range" min="0" max="62" step="2" value="20"></div>
+        <div class="field"><label for="avg">Averaging <output id="avg-out">0.60</output></label><input id="avg" type="range" min="0" max="0.95" step="0.05" value="0.6"></div>
+        <label class="check"><input id="amp" type="checkbox"> RF amplifier (+14 dB; not next to a transmitter)</label>
+        <div class="row">
+          <button class="btn primary" id="start">▶ Start</button>
+          <button class="btn danger" id="stop" disabled>■ Stop</button>
+          <button class="btn" id="clear-hold" title="Forget the peak hold">Clear hold</button>
+        </div>
+        <div class="msg" id="msg" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="card">
+        <h3>Listen</h3>
+        <div class="two">
+          <div class="field"><label for="mode">Demodulator</label>
+            <select id="mode"><option value="wbfm">Broadcast FM</option><option value="nbfm">Narrow FM</option><option value="am">AM</option></select></div>
+          <div class="field"><label for="listen-s">Seconds</label><input id="listen-s" type="number" min="0.2" max="20" step="0.5" value="3"></div>
+        </div>
+        <div class="field"><label for="offset">Station, kHz from the centre</label><input id="offset" type="number" step="1" value="0"></div>
+        <button class="btn" id="listen">🔊 Receive and play</button>
+        <audio id="audio" controls hidden></audio>
+        <div class="msg" id="listen-msg" role="status" aria-live="polite"></div>
+        <div class="hint">Click into the spectrum to put the station marker there.</div>
+      </div>
+
+      <div class="card">
+        <h3>Record IQ</h3>
+        <div class="two">
+          <div class="field"><label for="rec-s">Seconds</label><input id="rec-s" type="number" min="0.01" max="30" step="0.5" value="1"></div>
+          <div class="field"><label for="rec-fmt">Format</label>
+            <select id="rec-fmt"><option value="cs8">cs8 (HackRF)</option><option value="cf32">cf32 (GNU Radio)</option><option value="cs16">cs16</option><option value="cu8">cu8 (RTL-SDR)</option></select></div>
+        </div>
+        <button class="btn" id="record">⏺ Record</button>
+        <div class="msg" id="rec-msg" role="status" aria-live="polite"></div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="card">
+        <h3>Spectrum <span style="color:var(--fg-dim);font-weight:400" id="spec-title"></span></h3>
+        <div class="plot"><canvas id="spec"></canvas><canvas id="fall"></canvas></div>
+        <div class="stats">
+          <div class="stat"><div class="val" id="s-peak">—</div><div class="lbl">Strongest, MHz</div></div>
+          <div class="stat"><div class="val" id="s-peak-db">—</div><div class="lbl">Its level, dBFS</div></div>
+          <div class="stat"><div class="val" id="s-floor">—</div><div class="lbl">Noise floor, dBFS</div></div>
+          <div class="stat"><div class="val" id="s-level">—</div><div class="lbl">Input level, dBFS</div></div>
+          <div class="stat" id="s-clip-box"><div class="val" id="s-clip">—</div><div class="lbl">Clipped samples</div></div>
+          <div class="stat"><div class="val" id="s-rbw">—</div><div class="lbl">Bin width</div></div>
+        </div>
+        <table aria-label="Peaks"><thead><tr><th>Peak</th><th>Frequency, MHz</th><th>Level, dBFS</th><th>From centre, kHz</th><th></th></tr></thead><tbody id="peaks"></tbody></table>
+        <div class="hint">Levels are dBFS: relative to the full scale of the HackRF's 8-bit converter, not dBm. Clipped samples above 0 mean too much gain.</div>
+      </div>
+
+      <div class="tabs">
+        <div class="card">
+          <h3>Sweep</h3>
+          <div class="two">
+            <div class="field"><label for="sw-start">From, MHz</label><input id="sw-start" type="number" min="0" max="7250" value="80"></div>
+            <div class="field"><label for="sw-stop">To, MHz</label><input id="sw-stop" type="number" min="0" max="7250" value="110"></div>
+            <div class="field"><label for="sw-bin">Bin width, kHz</label><input id="sw-bin" type="number" min="3" max="5000" value="250"></div>
+            <div class="field"><label for="sw-n">Sweeps to average</label><input id="sw-n" type="number" min="1" max="50" value="2"></div>
+          </div>
+          <button class="btn" id="sweep-go">🧹 Sweep</button>
+          <div class="msg" id="sweep-msg" role="status" aria-live="polite"></div>
+          <div class="plot" style="margin-top:8px"><canvas id="sweep"></canvas></div>
+          <table aria-label="Sweep peaks"><tbody id="sweep-peaks"></tbody></table>
+        </div>
+        <div class="card">
+          <h3>Recordings <span style="color:var(--fg-dim);font-weight:400" id="rec-folder"></span></h3>
+          <table aria-label="Recordings"><thead><tr><th>File</th><th>Size</th><th>Written</th></tr></thead><tbody id="recordings"></tbody></table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const api = async (path, body) => {
+    const response = await fetch('api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    let data = {};
+    try { data = await response.json(); } catch (e) { /* not JSON: the status says the rest */ }
+    if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+    return data;
+  };
+  const say = (id, text, kind) => { const el = $(id); el.textContent = text || ''; el.className = 'msg' + (kind ? ' ' + kind : ''); };
+
+  let running = false, last = null, timer = null, busy = false, lastFrame = -1;
+
+  const settings = () => ({
+    source: $('source').value, freq_mhz: +$('freq').value, sample_rate_msps: +$('rate').value,
+    lna_gain_db: +$('lna').value, vga_gain_db: +$('vga').value, amp_enable: $('amp').checked,
+    fft_size: +$('fft').value, average: +$('avg').value,
+  });
+
+  // ── drawing ────────────────────────────────────────────────
+  function fit(canvas) {
+    const ratio = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+      canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return { ctx, w, h };
+  }
+  const PAD = { l: 44, r: 10, t: 8, b: 22 };
+
+  function drawSpectrum(canvas, freq, level, hold, peaks, marker) {
+    const { ctx, w, h } = fit(canvas);
+    ctx.fillStyle = '#11111b'; ctx.fillRect(0, 0, w, h);
+    if (!level || level.length < 2) {
+      ctx.fillStyle = '#8b90a8'; ctx.font = '13px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('Start the receiver to see the spectrum', w / 2, h / 2);
+      return null;
+    }
+    let lo = Infinity, hi = -Infinity;
+    for (const v of level) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (hold) for (const v of hold) if (v > hi) hi = v;
+    lo = Math.floor((lo - 3) / 10) * 10; hi = Math.ceil((hi + 3) / 10) * 10;
+    const f0 = freq[0], f1 = freq[freq.length - 1], pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
+    const X = (f) => PAD.l + (f - f0) / (f1 - f0) * pw, Y = (v) => PAD.t + (hi - v) / (hi - lo) * ph;
+    ctx.font = '10px monospace'; ctx.lineWidth = 1;
+    const dbStep = (hi - lo) > 80 ? 20 : 10;
+    for (let v = lo; v <= hi; v += dbStep) {
+      ctx.strokeStyle = '#313244'; ctx.beginPath(); ctx.moveTo(PAD.l, Y(v)); ctx.lineTo(w - PAD.r, Y(v)); ctx.stroke();
+      ctx.fillStyle = '#a6adc8'; ctx.textAlign = 'right'; ctx.fillText(v, PAD.l - 5, Y(v) + 3);
+    }
+    const span = f1 - f0, raw = span / 8, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const fStep = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+    const digits = Math.max(0, Math.min(4, 6 - Math.floor(Math.log10(fStep))));
+    ctx.textAlign = 'center';
+    for (let f = Math.ceil(f0 / fStep) * fStep; f <= f1; f += fStep) {
+      ctx.strokeStyle = '#313244'; ctx.beginPath(); ctx.moveTo(X(f), PAD.t); ctx.lineTo(X(f), PAD.t + ph); ctx.stroke();
+      ctx.fillStyle = '#a6adc8'; ctx.fillText((f / 1e6).toFixed(digits), X(f), h - 7);
+    }
+    if (hold) {
+      ctx.strokeStyle = 'rgba(249,226,175,.65)'; ctx.beginPath();
+      hold.forEach((v, i) => i ? ctx.lineTo(X(freq[i]), Y(v)) : ctx.moveTo(X(freq[i]), Y(v)));
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(148,226,213,.18)'; ctx.beginPath(); ctx.moveTo(PAD.l, PAD.t + ph);
+    level.forEach((v, i) => ctx.lineTo(X(freq[i]), Y(v)));
+    ctx.lineTo(PAD.l + pw, PAD.t + ph); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#94e2d5'; ctx.lineWidth = 1.3; ctx.beginPath();
+    level.forEach((v, i) => i ? ctx.lineTo(X(freq[i]), Y(v)) : ctx.moveTo(X(freq[i]), Y(v)));
+    ctx.stroke();
+    (peaks || []).slice(0, 5).forEach((p, i) => {
+      const x = X(p.freq_hz), y = Y(p.level_db);
+      ctx.fillStyle = '#f38ba8'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = '#f9e2af'; ctx.textAlign = 'center'; ctx.fillText(i + 1, x, Math.max(PAD.t + 9, y - 6));
+    });
+    if (marker !== null && marker !== undefined && marker >= f0 && marker <= f1) {
+      ctx.strokeStyle = '#cba6f7'; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(marker), PAD.t); ctx.lineTo(X(marker), PAD.t + ph); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#cba6f7'; ctx.textAlign = X(marker) > w - 80 ? 'right' : 'left';
+      ctx.fillText('station', X(marker) + (X(marker) > w - 80 ? -4 : 4), PAD.t + 10);
+    }
+    return { f0, f1 };
+  }
+
+  // viridis-like ramp, dark for the floor
+  const RAMP = [[13, 8, 35], [59, 15, 112], [140, 41, 129], [222, 73, 104], [254, 159, 109], [252, 253, 191]];
+  function colour(t) {
+    t = Math.min(1, Math.max(0, t)) * (RAMP.length - 1);
+    const i = Math.min(RAMP.length - 2, Math.floor(t)), k = t - i, a = RAMP[i], b = RAMP[i + 1];
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  }
+  let fallImage = null;
+  function pushWaterfall(level, floor) {
+    const canvas = $('fall'), { ctx, w, h } = fit(canvas);
+    const pw = Math.max(1, Math.round(w - PAD.l - PAD.r)), ph = Math.round(h);
+    if (!fallImage || fallImage.width !== pw || fallImage.height !== ph) {
+      fallImage = document.createElement('canvas'); fallImage.width = pw; fallImage.height = ph;
+    }
+    const fctx = fallImage.getContext('2d');
+    fctx.drawImage(fallImage, 0, 1);                                // everything one line down
+    const row = fctx.createImageData(pw, 1), n = level.length;
+    for (let x = 0; x < pw; x++) {
+      const from = Math.floor(x * n / pw), to = Math.max(from + 1, Math.floor((x + 1) * n / pw));
+      let v = -Infinity;
+      for (let i = from; i < to && i < n; i++) if (level[i] > v) v = level[i];
+      const c = colour((v - floor + 5) / 60);
+      row.data[4 * x] = c[0]; row.data[4 * x + 1] = c[1]; row.data[4 * x + 2] = c[2]; row.data[4 * x + 3] = 255;
+    }
+    fctx.putImageData(row, 0, 0);
+    ctx.fillStyle = '#11111b'; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(fallImage, PAD.l, 0);
+  }
+  function clearWaterfall() { fallImage = null; const { ctx, w, h } = fit($('fall')); ctx.fillStyle = '#11111b'; ctx.fillRect(0, 0, w, h); }
+
+  const markerHz = () => (last && last.config ? last.config.freq_hz + (+$('offset').value) * 1e3 : null);
+
+  function redraw() {
+    if (!last) { drawSpectrum($('spec'), [], [], null, null, null); return; }
+    drawSpectrum($('spec'), last.freq_hz, last.level_db, last.hold_db, last.peaks, markerHz());
+  }
+
+  function show(data) {
+    last = data;
+    redraw();
+    if (!data.level_db || !data.level_db.length) return;
+    if (data.frame !== lastFrame) { pushWaterfall(data.level_db, data.noise_floor_db); lastFrame = data.frame; }
+    const centre = data.config.freq_hz, top = data.peaks[0];
+    $('spec-title').textContent = `${(centre / 1e6).toFixed(3)} MHz ± ${(data.config.sample_rate_hz / 2e6).toFixed(2)} MHz`;
+    $('s-peak').textContent = top ? (top.freq_hz / 1e6).toFixed(4) : '—';
+    $('s-peak-db').textContent = top ? top.level_db.toFixed(1) : '—';
+    $('s-floor').textContent = data.noise_floor_db.toFixed(1);
+    $('s-level').textContent = data.level_dbfs.toFixed(1);
+    $('s-clip').textContent = (data.clipping * 100).toFixed(2) + ' %';
+    $('s-clip-box').classList.toggle('warn', data.clipping > 0.001);
+    $('s-rbw').textContent = data.bin_hz >= 1000 ? (data.bin_hz / 1e3).toFixed(2) + ' kHz' : data.bin_hz.toFixed(0) + ' Hz';
+    const body = $('peaks'); body.textContent = '';
+    data.peaks.forEach((p, i) => {
+      const tr = document.createElement('tr'), off = (p.freq_hz - centre) / 1e3;
+      for (const text of [i + 1, (p.freq_hz / 1e6).toFixed(4), p.level_db.toFixed(1), (off >= 0 ? '+' : '') + off.toFixed(1)]) {
+        const td = document.createElement('td'); td.textContent = text; tr.appendChild(td);
+      }
+      const td = document.createElement('td'), b = document.createElement('button');
+      b.className = 'btn'; b.textContent = 'station'; b.title = 'Put the station marker on this peak';
+      b.addEventListener('click', () => { $('offset').value = Math.round(off); redraw(); });
+      td.appendChild(b); tr.appendChild(td); body.appendChild(tr);
+    });
+  }
+
+  // ── live view ──────────────────────────────────────────────
+  function setState(status) {
+    running = !!status.running;
+    $('start').textContent = running ? '↻ Apply' : '▶ Start';
+    $('stop').disabled = !running;
+    const pill = $('state');
+    pill.className = 'pill ' + (status.error ? 'err' : running ? (status.simulated ? 'sim' : 'run') : '');
+    pill.textContent = status.error ? 'stopped: error' : running ? (status.simulated ? 'running · simulated' : 'receiving') : 'stopped';
+    $('sim-banner').classList.toggle('show', running && !!status.simulated);
+    if (status.error) say('msg', status.error, 'error');
+  }
+
+  async function poll() {
+    if (busy) return;
+    busy = true;
+    try {
+      const data = await api('spectrum?bins=1024');
+      setState(data);
+      show(data);
+      if (!data.running) stopPolling();
+    } catch (e) { say('msg', e.message, 'error'); stopPolling(); }
+    busy = false;
+  }
+  function startPolling() { if (!timer) timer = setInterval(poll, 100); }
+  function stopPolling() { clearInterval(timer); timer = null; }
+
+  $('start').addEventListener('click', async () => {
+    say('msg', 'starting…');
+    $('start').disabled = true;
+    try {
+      const before = last && last.config;
+      const status = await api('start', settings());
+      if (!before || before.freq_hz !== status.config.freq_hz || before.sample_rate_hz !== status.config.sample_rate_hz) clearWaterfall();
+      setState(status); say('msg', ''); startPolling();
+    } catch (e) { say('msg', e.message, 'error'); }
+    $('start').disabled = false;
+  });
+  $('stop').addEventListener('click', async () => {
+    try { setState(await api('stop', {})); say('msg', ''); } catch (e) { say('msg', e.message, 'error'); }
+    stopPolling();
+  });
+  $('clear-hold').addEventListener('click', () => api('hold/clear', {}).catch(() => {}));
+  for (const [id, unit, digits] of [['lna', ' dB', 0], ['vga', ' dB', 0], ['avg', '', 2]]) {
+    $(id).addEventListener('input', () => { $(id + '-out').textContent = (+$(id).value).toFixed(digits) + unit; });
+  }
+  $('offset').addEventListener('input', redraw);
+  $('spec').addEventListener('click', (e) => {
+    if (!last || !last.freq_hz || last.freq_hz.length < 2) return;
+    const box = $('spec').getBoundingClientRect(), pw = box.width - PAD.l - PAD.r;
+    const t = Math.min(1, Math.max(0, (e.clientX - box.left - PAD.l) / pw));
+    const f = last.freq_hz[0] + t * (last.freq_hz[last.freq_hz.length - 1] - last.freq_hz[0]);
+    $('offset').value = Math.round((f - last.config.freq_hz) / 1e3);
+    redraw();
+  });
+  window.addEventListener('resize', () => { redraw(); if (sweepData) drawSweep(); });
+
+  // ── listen, record, sweep ──────────────────────────────────
+  async function withButton(id, msgId, working, work) {
+    $(id).disabled = true; say(msgId, working);
+    try { await work(); } catch (e) { say(msgId, e.message, 'error'); }
+    $(id).disabled = false;
+  }
+  $('listen').addEventListener('click', () => withButton('listen', 'listen-msg', 'receiving…', async () => {
+    const out = await api('listen', Object.assign(settings(), { mode: $('mode').value, offset_khz: +$('offset').value, duration_s: +$('listen-s').value }));
+    const audio = $('audio'); audio.hidden = false; audio.src = out.url + '?t=' + Date.now();
+    audio.play().catch(() => {});
+    say('listen-msg', `${out.station_mhz} MHz, ${out.duration_s} s of audio${out.simulated ? ' (simulated)' : ''} — ${out.file}`, 'ok');
+    listRecordings();
+  }));
+  $('record').addEventListener('click', () => withButton('record', 'rec-msg', 'recording…', async () => {
+    const out = await api('record', Object.assign(settings(), { duration_s: +$('rec-s').value, format: $('rec-fmt').value }));
+    say('rec-msg', `${out.samples.toLocaleString()} samples at ${(out.center_freq_hz / 1e6).toFixed(3)} MHz${out.simulated ? ' (simulated)' : ''} — ${out.file}`, 'ok');
+    listRecordings();
+  }));
+
+  let sweepData = null;
+  function drawSweep() { drawSpectrum($('sweep'), sweepData.freq_hz, sweepData.level_db, null, sweepData.peaks, null); }
+  $('sweep-go').addEventListener('click', () => withButton('sweep-go', 'sweep-msg', 'sweeping…', async () => {
+    const s = settings();
+    sweepData = await api('sweep', { source: s.source, lna_gain_db: s.lna_gain_db, vga_gain_db: s.vga_gain_db, amp_enable: s.amp_enable,
+      start_mhz: +$('sw-start').value, stop_mhz: +$('sw-stop').value, bin_width_khz: +$('sw-bin').value, sweeps: +$('sw-n').value });
+    drawSweep();
+    say('sweep-msg', `${sweepData.bins.toLocaleString()} bins${sweepData.simulated ? ' (simulated)' : ''}`, 'ok');
+    const body = $('sweep-peaks'); body.textContent = '';
+    sweepData.peaks.forEach((p, i) => {
+      const tr = document.createElement('tr');
+      for (const text of [i + 1, (p.freq_hz / 1e6).toFixed(3) + ' MHz', p.level_db.toFixed(1) + ' dB']) { const td = document.createElement('td'); td.textContent = text; tr.appendChild(td); }
+      const td = document.createElement('td'), b = document.createElement('button');
+      b.className = 'btn'; b.textContent = 'tune'; b.title = 'Set the centre frequency of the receiver to this peak';
+      b.addEventListener('click', () => { $('freq').value = (p.freq_hz / 1e6).toFixed(3); $('offset').value = 0; });
+      td.appendChild(b); tr.appendChild(td); body.appendChild(tr);
+    });
+    if (running) startPolling();
+  }));
+
+  async function listRecordings() {
+    try {
+      const data = await api('recordings');
+      $('rec-folder').textContent = data.folder;
+      const body = $('recordings'); body.textContent = '';
+      if (!data.files.length) { const tr = body.insertRow(), td = tr.insertCell(); td.colSpan = 3; td.textContent = 'nothing recorded yet'; td.style.color = 'var(--fg-dim)'; }
+      for (const f of data.files.slice(0, 12)) {
+        const tr = body.insertRow(), a = document.createElement('a');
+        a.href = f.url; a.textContent = f.file;
+        tr.insertCell().appendChild(a);
+        tr.insertCell().textContent = f.bytes > 1e6 ? (f.bytes / 1e6).toFixed(1) + ' MB' : (f.bytes / 1e3).toFixed(0) + ' kB';
+        tr.insertCell().textContent = f.modified;
+      }
+    } catch (e) { /* the list is a convenience */ }
+  }
+
+  // ── start-up ───────────────────────────────────────────────
+  (async () => {
+    redraw(); clearWaterfall();
+    try {
+      const info = await api('devices');
+      const pill = $('device');
+      if (info.devices.length) { pill.className = 'pill ok'; pill.textContent = info.devices[0].label + (info.devices[0].hardware ? ' · ' + info.devices[0].hardware : ''); }
+      else {
+        pill.className = 'pill err';
+        pill.textContent = info.error || (info.tools.hackrf_info ? 'no HackRF found' : 'hackrf tools not installed');
+        $('source').value = 'simulated';
+      }
+      const status = info.status;
+      if (status.running) {
+        $('source').value = status.source; $('freq').value = status.config.freq_hz / 1e6; $('rate').value = status.config.sample_rate_hz / 1e6;
+        $('lna').value = status.config.lna_gain_db; $('vga').value = status.config.vga_gain_db; $('amp').checked = status.config.amp_enable;
+        $('fft').value = status.fft_size; $('avg').value = status.average;
+        for (const id of ['lna', 'vga', 'avg']) $(id).dispatchEvent(new Event('input'));
+        setState(status); startPolling();
+      }
+    } catch (e) { $('device').className = 'pill err'; $('device').textContent = e.message; }
+    listRecordings();
+  })();
+})();
+</script>
+</body>
+</html>

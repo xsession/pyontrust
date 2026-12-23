@@ -435,14 +435,22 @@ def capture_single():
 
     try:
         svc.open()
-        snap = svc.capture()
+        snap, frame = svc.capture_with_frame()
         info = svc.get_camera_info()
+        import numpy as np
+
+        temps = np.asarray(frame, dtype=float)
+        step = max(1, -(-temps.shape[1] // 240))               # at most 240 columns: enough for a picture
         return jsonify({
             "snapshot": snap.to_dict(),
             "camera_info": info,
+            # the temperatures themselves, so the page draws the picture and reads any pixel
+            "frame": {"width": int(temps.shape[1]), "height": int(temps.shape[0]), "step": step,
+                      "temps_c": np.round(temps[::step, ::step], 1).tolist()},
         })
     except Exception as exc:
-        return jsonify({"error": str(exc)}), 500
+        # no camera is no fault of the server: the page says it and offers the simulated one
+        return jsonify({"error": str(exc)}), 503
     finally:
         svc.close()
 

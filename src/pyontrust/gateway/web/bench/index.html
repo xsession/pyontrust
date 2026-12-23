@@ -48,7 +48,13 @@
       .bench-actions .btn { width: 100%; }
       .bench-table { min-width: 560px; }
     }
+      /* The actions keep their size at any width: the field takes what is left, the buttons wrap under it. */
+    .bench-actions { display: flex !important; flex-wrap: wrap; align-items: end; }
+    .bench-actions .path-field { flex: 1 1 260px; }
+    .empty-cell { white-space: normal; }
   </style>
+  <link rel="stylesheet" href="/static/shell/host-theme.css">
+  <script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
 <main class="bench-page">
@@ -58,7 +64,8 @@
   </header>
 
   <section class="bench-actions" aria-label="Bench actions">
-    <div class="path-field"><label for="bench-path">Bench JSON path</label><input type="text" id="bench-path" placeholder="benches/default.json" autocomplete="off"></div>
+    <div class="path-field"><label for="bench-path">Bench definition</label><input type="text" id="bench-path" placeholder="Choose a bench, or give the path of a bench JSON" autocomplete="off" list="bench-list"><datalist id="bench-list"></datalist></div>
+    <button class="btn" id="btn-edit" type="button" title="Open this bench definition in the visual editor: instruments, their settings and calibration">✎ Edit…</button>
     <button class="btn" id="btn-load" type="button">Load</button>
     <button class="btn" id="btn-save" type="button">Save</button>
     <button class="btn btn-primary" id="btn-connect" type="button">Connect all</button>
@@ -144,7 +151,7 @@
       const summary = document.getElementById('bench-summary');
       summary.textContent = rows.length ? `${connected}/${rows.length} connected` : 'No instruments configured';
       summary.className = `badge ${rows.length && connected === rows.length ? 'badge-ok' : rows.some(item => item.status === 'error') ? 'badge-err' : 'badge-info'}`;
-      if (!rows.length) { tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">No instruments configured</td></tr>'; return; }
+      if (!rows.length) { tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">No bench is loaded. Choose a bench definition above and press <b>Load</b>: its instruments are listed here. <b>Connect all</b> then opens them.</td></tr>'; return; }
       rows.forEach(item => {
         const row = document.createElement('tr');
         const type = document.createElement('td'); type.textContent = item.type || 'Unknown';
@@ -171,7 +178,22 @@
     names.forEach(name => { const badge = document.createElement('span'); badge.className = 'badge badge-info'; badge.textContent = name; target.append(badge); });
   }
 
+  // The benches that are there, by name: a path nobody knows by heart is no way to begin.
+  fetch('/config/api/benches').then(r => r.json()).then(benches => {
+    const paths = benches.map(bench => bench.path);
+    document.getElementById('bench-list').replaceChildren(...benches.map(bench => new Option(bench.name.replace(/\.json$/, ''), bench.path)));
+    const kept = localStorage.getItem('pyontrust.bench.path');
+    if (!pathInput.value) pathInput.value = paths.includes(kept) ? kept : paths[0] || '';
+  }).catch(() => {});
+  pathInput.addEventListener('change', () => localStorage.setItem('pyontrust.bench.path', pathInput.value.trim()));
+  document.getElementById('btn-edit').addEventListener('click', () => {
+    const name = pathInput.value.trim().split(/[\\/]/).pop();
+    if (!/\.json$/i.test(name)) { setMessage('Choose a bench definition first.', 'error'); return; }
+    localStorage.setItem('pyontrust.config.open', `benches/${name}`);
+    location.href = '/config/';                                  // in the shell this is the tool's frame; its list follows
+  });
   refreshStatus();
+  refreshTypes().catch(() => {});                              // reading which drivers are installed touches no instrument
   setInterval(refreshStatus, 3000); // live status by default
 })();
 </script>

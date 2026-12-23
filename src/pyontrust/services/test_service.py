@@ -76,6 +76,8 @@ class TestService:
 
         self._history: list[RunRecord] = []
         self._on_state_change: list[Callable[[RunState, dict[str, Any]], None]] = []
+        self._steps: list[dict[str, Any]] = []               # of the run that goes, or of the last one
+        self.on_telemetry: Callable[[str, dict[str, Any]], None] | None = None   # the gateway shows the run live
 
     # ── Public API ──────────────────────────────────────────────────
 
@@ -87,7 +89,22 @@ class TestService:
                 "profile": self._current_profile,
                 "history_count": len(self._history),
                 "last_error": self._history[-1].error if self._history else None,
+                "steps": [dict(step) for step in self._steps],
+                "current_step": next((i for i, step in enumerate(self._steps) if step["status"] == "active"), None),
             }
+
+    def _telemetry(self, kind: str, fields: dict[str, Any]) -> None:
+        """What the runner tells of a run: the steps are kept for status(), all of it is passed on."""
+        with self._lock:
+            if kind == "run":
+                self._steps = [{"name": name, "status": ""} for name in fields.get("steps", [])]
+            elif kind == "step":
+                for step in self._steps:
+                    if step["name"] == fields.get("step") and step["status"] in ("", "active"):
+                        step["status"] = fields.get("state", "")
+                        break
+        if self.on_telemetry is not None:
+            self.on_telemetry(kind, fields)
 
     def history(self, limit: int = 50) -> list[dict[str, Any]]:
         """Return recent run history (newest first)."""
@@ -131,6 +148,7 @@ class TestService:
             self._state = RunState.RUNNING
             self._stop_requested.clear()
             self._current_profile = profile_path
+            self._steps = []
 
         run_id = f"{int(time.time())}_{pathlib.Path(profile_path).stem}"
 
@@ -145,7 +163,7 @@ class TestService:
             try:
                 result = run_profile(
                     profile, artifacts_root=self._artifacts_root, stop=self._stop_requested,
-                    bench_overrides=bench_overrides, meta=meta,
+                    bench_overrides=bench_overrides, meta=meta, telemetry=self._telemetry,
                 )
                 record.artifacts_dir = str(result) if result else None
                 record.state = RunState.FINISHED

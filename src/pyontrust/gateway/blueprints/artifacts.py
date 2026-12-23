@@ -12,6 +12,7 @@ Mounts at ``/artifacts/`` and provides:
 """
 from __future__ import annotations
 
+import json
 import pathlib
 
 from flask import Blueprint, Response, current_app, jsonify, request, send_from_directory
@@ -38,7 +39,53 @@ def list_artifacts():
         return jsonify({"error": "Artifact service not available"}), 503
     limit = request.args.get("limit", 100, type=int)
     name_filter = request.args.get("q")
-    return jsonify(svc.list_entries(limit=limit, name_filter=name_filter))
+    entries = svc.list_entries(limit=limit, name_filter=name_filter)
+    for entry in entries:                                      # what a run found, so the list says it without a click
+        folder = svc.root / str(entry.get("run_id", ""))
+        verdict, summary, meta = (_read_json(folder / name) for name in ("verdict.json", "summary.json", "meta.json"))
+        entry["verdict"] = verdict.get("verdict")
+        entry["failed"] = [f"{r.get('step') or 'run'}: {r.get('metric')}" for r in verdict.get("results") or []
+                           if r.get("verdict") not in (None, "PASS")]
+        entry["summary"] = {k: v for k, v in summary.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        entry["simulated"], entry["error"] = bool(meta.get("simulated")), str(meta.get("error") or "")
+    return jsonify(entries)
+
+
+def _read_json(path: pathlib.Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+@bp.route("/api/<run_id>/trace")
+def trace(run_id: str):
+    """The power trace of a run, thinned to at most ``points`` (min and max of each stretch, so peaks stay)."""
+    svc = current_app.extensions.get("artifact_service")
+    if svc is None:
+        return jsonify({"error": "Artifact service not available"}), 503
+    content = svc.read_file(run_id, "power_trace.csv")
+    if content is None:
+        return jsonify({"error": "This run has no trace"}), 404
+    points = max(10, min(4000, request.args.get("points", 300, type=int)))
+    t, current = [], []
+    for line in content.splitlines()[1:]:
+        cells = line.split(",")
+        try:
+            t.append(float(cells[0]))
+            current.append(float(cells[1]))
+        except (ValueError, IndexError):
+            continue
+    stretch = max(1, len(t) * 2 // points)
+    out_t, out_i = [], []
+    for start in range(0, len(t), stretch):
+        part = current[start:start + stretch]
+        low, high = min(range(len(part)), key=part.__getitem__), max(range(len(part)), key=part.__getitem__)
+        for k in sorted({low, high}):
+            out_t.append(t[start + k])
+            out_i.append(part[k])
+    return jsonify({"t_s": out_t, "current_a": out_i, "samples": len(t)})
 
 
 @bp.route("/api/scan", methods=["POST"])

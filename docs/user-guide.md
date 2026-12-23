@@ -27,6 +27,7 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
 | **3D Scan** | `/scan3d/` | Depth, disparity and point clouds from stereo pictures. |
 | **Spectroscopy** | `/spec/` | A slit-image spectrometer: calibrated spectra and detection of emission lines. |
 | **Waveforms** | `/waveforms/` | Oscilloscope, spectrum analyser and signal generator for Digilent WaveForms hardware such as the Analog Discovery. |
+| **SDR** | `/sdr/` | HackRF One: live spectrum and waterfall, sweeps, IQ recordings, FM / AM reception. See [SDR](modules/sdr-hackrf.md). |
 
 ## Analyse & design
 
@@ -41,7 +42,7 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
 | Page | Address | What it is for |
 |---|---|---|
 | **Artifacts** | `/artifacts/` | Lists the result folders of all runs. Search, list the files, download them, delete a run. |
-| **Configuration** | `/config/` | Edits the JSON files of `data/profiles`, `data/benches` and `data/limits` in three tabs: **Profiles**, **Benches**, **Limits**. |
+| **Configuration** | `/config/` | Edits the files of `data/profiles`, `data/benches` and `data/limits` in three tabs: **Profiles**, **Benches**, **Limits**. Each file opens in the **Visual editor**: a test profile as instruments, a timeline and step cards with their actions; a bench as instrument cards with settings and calibration; limits as a table per step. **JSON** shows the text that is saved; both views edit the same file. **✎ Edit…** on the HIL Dashboard and on Lab Bench opens the chosen file here. |
 
 ## HIL Dashboard in detail
 

@@ -41,6 +41,7 @@ EXPECTED_SHELL_ROUTES = {
     "scan3d": "/scan3d/",
     "spec": "/spec/",
     "waveforms": "/waveforms/",
+    "sdr": "/sdr/",
     "ifdoc": "/ifdoc/",
     "artifacts": "/artifacts/",
     "config": "/config/",
@@ -164,7 +165,10 @@ def test_shell_routes_and_default_state_match_content() -> None:
     shell = parse(PAGES["shell"])
     assert shell.nav_routes == EXPECTED_SHELL_ROUTES
     assert shell.active_tools == ["diag"]
-    assert shell.iframe_src == "/diag/"
+    # The frame has no address of its own: the script gives it the tool that the address names (#hil), so opening
+    # the shell on another tool does not first load Diagnostic, which looks at every instrument that is plugged in.
+    assert shell.iframe_src is None
+    assert "frame.src = target" in (WEB_ROOT / "shell" / "shell.js").read_text(encoding="utf-8")
 
 
 def test_management_destinations_have_real_interfaces() -> None:
@@ -185,3 +189,18 @@ def test_hil_dashboard_has_no_required_chart_cdn() -> None:
     source = PAGES["hil"].read_text(encoding="utf-8").lower()
     assert "cdn.plot.ly" not in source
     assert "new tracechart" in source
+
+
+def test_every_page_takes_the_look_of_a_host() -> None:
+    """Framed by embeddyn Lab, every page is drawn with the Lab's tokens: the script marks the root, the sheet hangs on
+    that mark alone, so pyontrust on its own keeps its look."""
+    for folder in sorted(p.parent.name for p in WEB_ROOT.glob("*/index.html")):
+        head = (WEB_ROOT / folder / "index.html").read_text(encoding="utf-8").split("</head>")[0]
+        assert "/static/shell/host-theme.js" in head and head.rstrip().endswith("host-theme.js\"></script>"), folder
+        assert "/static/shell/host-theme.css" in head, folder
+    script = (WEB_ROOT / "shell" / "host-theme.js").read_text(encoding="utf-8")
+    assert "embeddyn:theme" in script and "event.source === window.parent" in script
+    sheet = (WEB_ROOT / "shell" / "host-theme.css").read_text(encoding="utf-8")
+    rules = [line for line in sheet.splitlines() if line.rstrip().endswith("{") and not line.startswith(("@", " *", "/*"))]
+    # the one rule without the mark gives fallbacks with no weight, which change nothing a page names itself
+    assert rules and all('[data-host="embeddyn"]' in rule or rule.startswith(":where(:root)") for rule in rules)

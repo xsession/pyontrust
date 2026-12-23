@@ -109,11 +109,11 @@
   transition: stroke 0.15s;
 }
 .block-header {
-  font-size: 11px; font-weight: 700; fill: #fff;
+  font-size: 11px; font-weight: 700; fill: #11111b;
   pointer-events: none; user-select: none;
 }
 .block-subtitle {
-  font-size: 9px; fill: rgba(255,255,255,0.6);
+  font-size: 9px; fill: rgba(17,17,27,0.7);
   pointer-events: none; user-select: none;
 }
 
@@ -269,21 +269,21 @@
 /* ── HIL buttons ─────────────────────────────────────────────── */
 .btn-hil {
   background: var(--bg3) !important;
-  border: 1px solid #a6e3a1 !important;
-  color: #a6e3a1 !important;
+  border: 1px solid var(--green) !important;
+  color: var(--green) !important;
 }
 .btn-hil:hover {
-  background: rgba(166, 227, 161, 0.15) !important;
+  background: color-mix(in srgb, var(--green) 15%, transparent) !important;
 }
 
 /* ── Python export button ────────────────────────────────────── */
 .btn-python {
   background: var(--bg3) !important;
-  border: 1px solid #f9e2af !important;
-  color: #f9e2af !important;
+  border: 1px solid var(--yellow) !important;
+  color: var(--yellow) !important;
 }
 .btn-python:hover {
-  background: rgba(249, 226, 175, 0.15) !important;
+  background: color-mix(in srgb, var(--yellow) 15%, transparent) !important;
 }
 
 /* ── Modal overlay ───────────────────────────────────────────── */
@@ -358,24 +358,24 @@
 }
 .profile-item.selected {
   border-color: var(--accent, #89b4fa);
-  background: rgba(137, 180, 250, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .profile-item .profile-name { font-weight: 600; flex: 1; }
 .profile-item .profile-desc { color: var(--fg-dim); font-size: 11px; }
 .profile-item .profile-steps {
   font-size: 10px; color: var(--accent);
-  background: rgba(137, 180, 250, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   padding: 2px 6px; border-radius: 3px;
 }
 
 /* ── Tutorial button ─────────────────────────────────────────── */
 .btn-tutorial {
   background: var(--bg3) !important;
-  border: 1px solid #cba6f7 !important;
-  color: #cba6f7 !important;
+  border: 1px solid var(--mauve) !important;
+  color: var(--mauve) !important;
 }
 .btn-tutorial:hover {
-  background: rgba(203, 166, 247, 0.15) !important;
+  background: color-mix(in srgb, var(--mauve) 15%, transparent) !important;
 }
 
 /* ── Tutorial modal ──────────────────────────────────────────── */
@@ -416,7 +416,7 @@
 }
 .tutorial-nav .tut-item:hover { background: var(--bg3, #313244); }
 .tutorial-nav .tut-item.active {
-  background: rgba(137, 180, 250, 0.15);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent, #89b4fa); font-weight: 600;
 }
 .tutorial-content {
@@ -464,13 +464,13 @@
 }
 .tut-param-table td {
   padding: 3px 6px;
-  border-bottom: 1px solid rgba(69, 71, 90, 0.3);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 30%, transparent);
   font-family: 'Consolas', monospace;
 }
 .tut-param-table td:first-child { color: var(--accent, #89b4fa); }
 .tut-param-table td:nth-child(2) { color: var(--fg-dim, #a6adc8); }
 .tutorial-content .tut-tip {
-  background: rgba(137, 180, 250, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   border-left: 3px solid var(--accent, #89b4fa);
   padding: 8px 12px; border-radius: 0 6px 6px 0;
   font-size: 12px; margin-top: 8px;
@@ -484,7 +484,7 @@
 .tut-badge {
   display: inline-block; font-size: 10px;
   padding: 1px 6px; border-radius: 3px;
-  background: rgba(137, 180, 250, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--accent, #89b4fa);
   margin-left: 4px;
 }

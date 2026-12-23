@@ -25,7 +25,8 @@ LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 
 # The name a package is installed under, where it is not the name it is imported under
 INSTALL_NAMES = {"cv2": "opencv-python-headless", "serial": "pyserial", "can": "python-can", "usb": "pyusb",
-                 "PIL": "pillow", "yaml": "pyyaml", "sklearn": "scikit-learn"}
+                 "PIL": "pillow", "yaml": "pyyaml", "sklearn": "scikit-learn", "skimage": "scikit-image",
+                 "flask_sock": "flask-sock", "pylink": "pylink-square"}
 
 def _listed(app: Flask, name: str) -> set[str]:
     """The entries of a setting: from the app's config, else the environment."""
@@ -114,5 +115,10 @@ def register_middleware(app: Flask) -> None:
 
     @app.errorhandler(500)
     def _internal_error(e: Any) -> tuple:
+        original = getattr(e, "original_exception", None)
+        if isinstance(original, ImportError) or "pip install" in str(original or ""):
+            # a tool that says itself what it lacks ("OpenCV (cv2) is required … pip install …"): pass it on
+            logger.warning("%s %s: %s", request.method, request.path, original)
+            return jsonify({"error": str(original), "missing_package": True}), 503
         logger.exception("Internal server error on %s %s", request.method, request.path)
         return jsonify({"error": "Internal server error"}), 500

@@ -63,9 +63,11 @@ class PowerTestRunner:
         self,
         artifacts_root: str | os.PathLike[str] = "artifacts",
         stop: threading.Event | None = None,
+        telemetry: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> None:
         self._artifacts_root = pathlib.Path(artifacts_root)
         self._stop = stop
+        self._telemetry = telemetry                           # told of the run as it goes: "run", "step", "power"
         self._traces: list[tuple[str, PowerTrace]] = []
 
     def run(
@@ -225,6 +227,7 @@ class PowerTestRunner:
         meter = ctx.instruments[test.power_meter_key]
         traces: list[tuple[str, PowerTrace]] = []
         last = 0.0
+        self._tell("run", test=test.name, steps=[step.name for step in test.steps])
 
         for step in test.steps:
             self._check_stop()
@@ -240,12 +243,15 @@ class PowerTestRunner:
             # A daemon: an action that hangs must not keep the program from ending.
             thread = threading.Thread(target=_action_wrapper, name=f"step:{step.name}", daemon=True)
             begin = max(ctx.now_s(), last)
+            self._tell("step", step=step.name, state="active", t_s=begin)
             thread.start()
             samples: list[PowerSample] = []
             capture = iter(meter.capture(duration_s=step.duration_s))
             try:
                 for sample in capture:
                     samples.append(sample)
+                    self._tell("power", t_s=begin + sample.t_s - samples[0].t_s, current_a=sample.current_a,
+                               voltage_v=sample.voltage_v)
                     if error or (self._stop is not None and self._stop.is_set()):
                         break
             finally:
@@ -264,13 +270,23 @@ class PowerTestRunner:
             traces.append((step.name, PowerTrace(samples)))
             self._traces = traces
             if error:
+                self._tell("step", step=step.name, state="fail", t_s=last, error=str(error[0]))
                 raise error[0]
             self._check_stop()
             if thread.is_alive():
                 raise TimeoutError(f"Step {step.name!r}: its action did not end within {step.duration_s + ACTION_GRACE_S:.0f} s")
             ctx.mark("step_end", step=step.name)
+            self._tell("step", step=step.name, state="done", t_s=last)
 
         return traces
+
+    def _tell(self, kind: str, **fields: Any) -> None:
+        """Whoever watches the run hears of it; a watcher that fails does not end the measurement."""
+        if self._telemetry is not None:
+            try:
+                self._telemetry(kind, fields)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _check_stop(self) -> None:
         if self._stop is not None and self._stop.is_set():

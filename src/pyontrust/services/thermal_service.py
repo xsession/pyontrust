@@ -102,6 +102,16 @@ class ThermalService:
         frame_idx = len(self._analyzer.timeline.snapshots) + 1
         return self._analyzer.analyse_frame(temp_frame, frame_index=frame_idx)
 
+    def capture_with_frame(self) -> tuple[ThermalSnapshot, Any]:
+        """Grab and analyse one frame, and return it with its temperatures (°C, rows of pixels): for a picture drawn
+        by the reader, without OpenCV."""
+        if not self._ready:
+            raise RuntimeError("Thermal service not initialised. Call open() first.")
+
+        temp_frame = self._camera.grab_temperature_frame()
+        frame_idx = len(self._analyzer.timeline.snapshots) + 1
+        return self._analyzer.analyse_frame(temp_frame, frame_index=frame_idx), temp_frame
+
     def capture_colorised(self) -> tuple[ThermalSnapshot, Any]:
         """Grab, analyse, and return (snapshot, colourised_BGR_image)."""
         if not self._ready:

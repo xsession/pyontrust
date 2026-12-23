@@ -58,6 +58,7 @@ thermal = [
 ]
 sdr = [
     "numpy>=2.0",
+    "scipy>=1.13",
 ]
 stereo3d = [
     "numpy>=2.0",

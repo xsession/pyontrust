@@ -32,6 +32,7 @@ nav:
   - Architecture:
       - Enterprise Architecture: architecture/ENTERPRISE_ARCHITECTURE.md
   - Modules:
+      - SDR - HackRF One: modules/sdr-hackrf.md
       - Mobile Spectroscopy: modules/mobile-spectroscopy.md
       - Mobile Stereo3D Tracking: modules/mobile-stereo3d-tracking.md
       - Acoustic Noise Localization: modules/mobile-acoustics-noise-localization.md

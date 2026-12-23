@@ -21,9 +21,9 @@ header h1 { color: var(--accent); font-size: 22px; }
 header .sub { color: var(--fg-dim); font-size: 12px; }
 .status-pill { padding: 3px 12px; border-radius: 12px; font-size: 11px; font-weight: 600; margin-left: auto; }
 .status-pill.idle { background: rgba(108,112,134,.15); color: var(--fg-dim); }
-.status-pill.running { background: rgba(249,226,175,.15); color: var(--yellow); }
-.status-pill.done { background: rgba(166,227,161,.15); color: var(--green); }
-.status-pill.error { background: rgba(243,139,168,.15); color: var(--red); }
+.status-pill.running { background: color-mix(in srgb, var(--yellow) 15%, transparent); color: var(--yellow); }
+.status-pill.done { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
+.status-pill.error { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
 
 .card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
 .card h3 { color: var(--mauve); font-size: 14px; margin-bottom: 10px; }
@@ -50,7 +50,7 @@ header .sub { color: var(--fg-dim); font-size: 12px; }
 .images-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
 .image-card { background: var(--bg3); border-radius: var(--radius); padding: 10px; }
 .image-card h4 { font-size: 12px; color: var(--teal); margin-bottom: 8px; }
-.image-card img { width: 100%; border-radius: 4px; display: block; background: #11111b; }
+.image-card img { width: 100%; border-radius: 4px; display: block; background: var(--bg); }
 
 .progress-bar { height: 6px; background: var(--bg3); border-radius: 3px; margin: 12px 0; overflow: hidden; }
 .progress-bar .fill { height: 100%; width: 40%; background: var(--accent); border-radius: 3px; animation: slide 1.2s ease-in-out infinite alternate; }
@@ -60,6 +60,8 @@ header .sub { color: var(--fg-dim); font-size: 12px; }
 .msg.error { color: var(--red); }
 .file-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
 </style>
+  <link rel="stylesheet" href="/static/shell/host-theme.css">
+  <script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
 <div class="container">

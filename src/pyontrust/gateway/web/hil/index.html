@@ -15,7 +15,7 @@
       position: sticky; top: 0; z-index: 10;
       display: flex; flex-wrap: wrap; align-items: end; gap: 8px;
       min-width: 0; padding: 10px 14px;
-      border-bottom: 1px solid var(--border); background: rgba(37,37,56,.96);
+      border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg2) 96%, transparent);
     }
     .hil-identity { flex: 0 0 auto; align-self: center; padding-right: 12px; border-right: 1px solid var(--border); }
     .hil-identity .eyebrow { margin: 0 0 2px; color: var(--accent); font-size: 9px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
@@ -37,7 +37,7 @@
     .chart-wrap { min-height: 190px; position: relative; overflow: hidden; }
     .trace-chart { width: 100%; height: 100%; min-height: 190px; display: block; }
     .chart-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fg-dim); font-size: 11px; pointer-events: none; }
-    .event-row { display: grid; grid-template-columns: 64px minmax(0,1fr); gap: 7px; padding: 4px 0; border-bottom: 1px solid rgba(88,91,112,.4); font: 10px/1.45 Consolas, monospace; overflow-wrap: anywhere; }
+    .event-row { display: grid; grid-template-columns: 64px minmax(0,1fr); gap: 7px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent); font: 10px/1.45 Consolas, monospace; overflow-wrap: anywhere; }
     .event-row .ts { color: var(--fg-dim); }
     .step-bar { display: flex; gap: 3px; min-width: 0; overflow-x: auto; padding: 6px 0; }
     .step-item { min-width: 54px; flex: 1; height: 27px; display: grid; place-items: center; border-radius: 4px; background: var(--bg4); font-size: 9px; }
@@ -47,7 +47,16 @@
     .status-row { display: grid; grid-template-columns: 86px minmax(0,1fr); align-items: start; gap: 8px; padding: 6px 0; font-size: 11px; }
     .status-row strong { color: var(--fg-dim); }
     .history-heading { margin: 13px 0 5px; color: var(--fg-dim); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
-    .history-entry { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(88,91,112,.4); font-size: 10px; }
+    .history-entry { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent); font-size: 10px; }
+    .profile-about { margin: 0; min-height: 1.3em; color: var(--fg-dim); font-size: 11px; overflow-wrap: anywhere; }
+    .profile-about b { color: var(--fg); font-weight: 600; }
+    .verdict-table td, .verdict-table th { padding: 3px 8px 3px 0; font-size: 11px; border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent); }
+    .verdict-table td:nth-child(3), .verdict-table td:nth-child(4) { font-family: Consolas, ui-monospace, monospace; white-space: nowrap; }
+    .verdict-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 11px; color: var(--fg-dim); }
+    .verdict-empty, #step-bar .panel-empty { min-height: 0; place-items: start; text-align: left; }
+    .history-entry a { color: var(--accent); text-decoration: none; } .history-entry a:hover { text-decoration: underline; }
+    .history-entry .when { color: var(--fg-dim); margin-left: auto; }
+    .chart-empty[hidden] { display: none; }
     .panel-empty { min-height: 120px; display: grid; place-items: center; color: var(--fg-dim); text-align: center; font-size: 11px; }
     @media (max-width: 760px) {
       .hil-page { display: block; }
@@ -67,6 +76,8 @@
       .status-row { grid-template-columns: 1fr; gap: 2px; }
     }
   </style>
+  <link rel="stylesheet" href="/static/shell/host-theme.css">
+  <script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
 <main class="hil-page">
@@ -76,10 +87,12 @@
       <h1>HIL Dashboard</h1>
     </div>
     <div class="profile-field">
-      <label for="profile-input">Profile JSON path</label>
-      <input type="text" id="profile-input" placeholder="data/profiles/sleep_current.json" autocomplete="off" list="profile-list"><datalist id="profile-list"></datalist>
+      <label for="profile-input">Test profile</label>
+      <input type="text" id="profile-input" placeholder="Choose a profile, or give the path of a profile JSON" autocomplete="off" list="profile-list"><datalist id="profile-list"></datalist>
+      <p id="profile-about" class="profile-about"></p>
     </div>
     <div class="run-actions">
+      <button class="btn" id="btn-edit-profile" type="button" title="Open this profile in the visual editor: instruments, steps, actions, limits">✎ Edit…</button>
       <button class="btn btn-primary" id="btn-start" type="button">▶ Start run</button>
       <button class="btn btn-danger" id="btn-stop" type="button" disabled>■ Stop</button>
     </div>
@@ -113,7 +126,7 @@
       <h2>🔧 Test progress</h2>
       <div class="panel-body">
         <div class="status-row"><strong>Steps</strong><div id="step-bar" class="step-bar"><span class="panel-empty">No active profile</span></div></div>
-        <div class="status-row"><strong>Instruments</strong><span id="instrument-badges">Not reported</span></div>
+        <div class="status-row"><strong>Result</strong><div id="verdict"><span class="panel-empty verdict-empty">The limits of the profile decide PASS or FAIL when the run ends</span></div></div>
         <h3 class="history-heading">Run history</h3>
         <div id="history-list"><div class="panel-empty">No runs yet</div></div>
       </div>
@@ -128,7 +141,53 @@
   const btnStart = document.getElementById('btn-start');
   const btnStop = document.getElementById('btn-stop');
   const profileInput = document.getElementById('profile-input');
-  fetch('/hil/api/profiles').then(r => r.json()).then(names => document.getElementById('profile-list').replaceChildren(...names.map(name => new Option(name, name)))).catch(() => {});
+  const profileAbout = document.getElementById('profile-about');
+  const stem = path => String(path || '').split('/').pop().replace(/\.json$/, '');
+  const escapeHtml = text => String(text).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  /** A number with the prefix that makes it readable: 5.01e-6 A is 5.01 µA. */
+  function si(value, unit) {
+    const v = Number(value);
+    if (!Number.isFinite(v)) return '—';
+    if (v === 0 || !unit || unit === 'dBm') return `${+v.toPrecision(4)} ${unit}`.trim();
+    const steps = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n']];
+    const [scale, prefix] = steps.find(([s]) => Math.abs(v) >= s) || steps[steps.length - 1];
+    return `${+(v / scale).toPrecision(4)} ${prefix}${unit}`;
+  }
+  const unitOf = metric => /_a$/.test(metric) ? 'A' : /_v$/.test(metric) ? 'V' : /_w$/.test(metric) ? 'W' : /_s$/.test(metric) ? 's' : /_hz$/.test(metric) ? 'Hz' : '';
+  const token = name => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+
+  /** What the chosen profile does, said under the field: its steps, their time, and whether a real meter measures. */
+  async function describeProfile() {
+    const name = profileInput.value.trim().split('/').pop();
+    profileAbout.textContent = '';
+    if (!/\.json$/.test(name)) return;
+    try {
+      const response = await fetch(`/config/api/profiles/${encodeURIComponent(name)}`);
+      if (!response.ok) return;
+      const profile = await response.json();
+      const runs = Array.isArray(profile.steps) ? profile.steps : (profile.actions || []).filter(action => action.type === 'run');
+      const seconds = runs.reduce((sum, action) => sum + (Number(action.duration_s) || 0), 0);
+      const meters = Object.values(profile.instruments || {}).map(instrument => instrument.type);
+      const parts = [`<b>${escapeHtml(profile.description || profile.name || stem(name))}</b>`,
+        `${runs.length} step${runs.length === 1 ? '' : 's'}, ${+seconds.toFixed(1)} s`,
+        meters.length ? (meters.every(type => type === 'simulated') ? 'simulated meter: no hardware needed' : `measures with ${meters.map(escapeHtml).join(', ')}`) : 'the bench\'s instruments',
+        profile.limits ? 'has limits' : 'no limits: no verdict'];
+      profileAbout.innerHTML = parts.join(' · ');
+    } catch { /* the description is a help, not a need */ }
+  }
+  fetch('/hil/api/profiles').then(r => r.json()).then(names => {
+    document.getElementById('profile-list').replaceChildren(...names.map(name => new Option(stem(name), name)));
+    const kept = localStorage.getItem('pyontrust.hil.profile');
+    if (!profileInput.value) profileInput.value = names.includes(kept) ? kept : names.find(name => !stem(name).startsWith('_')) || '';
+    describeProfile();
+  }).catch(() => {});
+  profileInput.addEventListener('change', describeProfile);
+  document.getElementById('btn-edit-profile').addEventListener('click', () => {
+    const name = profileInput.value.trim().split(/[\\/]/).pop();
+    if (!/\.json$/i.test(name)) { profileAbout.textContent = 'Choose a profile first.'; return; }
+    localStorage.setItem('pyontrust.config.open', `profiles/${name}`);
+    location.href = '/config/';                                  // in the shell this is the tool's frame; its list follows
+  });
   const runState = document.getElementById('run-state');
   const eventLog = document.getElementById('event-log');
   const message = document.getElementById('hil-message');
@@ -147,13 +206,17 @@
   }
 
   class TraceChart {
-    constructor(canvas, empty, lineColour, unit) {
-      this.canvas = canvas; this.empty = empty; this.lineColour = lineColour; this.unit = unit; this.x = []; this.y = [];
+    constructor(canvas, empty, colour, unit, xUnit = 's') {
+      this.canvas = canvas; this.empty = empty; this.colour = colour; this.unit = unit; this.xUnit = xUnit;
+      this.x = []; this.y = []; this.marks = [];
       this.ctx = canvas.getContext('2d');
       this.observer = new ResizeObserver(() => this.draw());
       this.observer.observe(canvas);
     }
-    setData(x, y) { this.x = x.map(Number); this.y = y.map(Number); this.empty.hidden = this.y.length > 0; this.draw(); }
+    setData(x, y, marks = []) {
+      this.x = x.map(Number); this.y = y.map(Number); this.marks = marks;
+      this.empty.hidden = this.y.length > 0; this.draw();
+    }
     draw() {
       const rect = this.canvas.getBoundingClientRect();
       const ratio = Math.min(devicePixelRatio || 1, 2);
@@ -161,33 +224,53 @@
       const height = Math.max(1, Math.round(rect.height * ratio));
       if (this.canvas.width !== width || this.canvas.height !== height) { this.canvas.width = width; this.canvas.height = height; }
       const ctx = this.ctx; ctx.setTransform(ratio,0,0,ratio,0,0); ctx.clearRect(0,0,rect.width,rect.height);
-      const w = rect.width, h = rect.height, left = 48, right = 10, top = 10, bottom = 24;
-      ctx.strokeStyle = '#45475a'; ctx.lineWidth = 1; ctx.fillStyle = '#a6adc8'; ctx.font = '9px Segoe UI';
+      const w = rect.width, h = rect.height, left = 62, right = 10, top = 30, bottom = 22;
+      const grid = token('border') || '#45475a', dim = token('fg-dim') || '#a6adc8';
+      ctx.font = '10px system-ui, sans-serif'; ctx.lineWidth = 1;
+      let minY = 0, maxY = 1, minX = 0, maxX = 1;
+      if (this.y.length) {
+        minY = Math.min(...this.y); maxY = Math.max(...this.y);
+        if (minY === maxY) { minY -= Math.abs(minY) * 0.1 || 1; maxY += Math.abs(maxY) * 0.1 || 1; }
+        const pad = (maxY - minY) * 0.06; minY -= pad; maxY += pad;
+        minX = Math.min(...this.x); maxX = Math.max(...this.x); if (maxX === minX) maxX = minX + 1;
+      }
+      const px = value => left + ((value - minX) / (maxX - minX)) * (w - left - right);
+      const py = value => top + (1 - (value - minY) / (maxY - minY)) * (h - top - bottom);
+      ctx.strokeStyle = grid; ctx.fillStyle = dim; ctx.globalAlpha = 0.6;
       for (let i = 0; i <= 4; i++) { const yy = top + (h-top-bottom) * i/4; ctx.beginPath(); ctx.moveTo(left,yy); ctx.lineTo(w-right,yy); ctx.stroke(); }
+      ctx.globalAlpha = 1;
       if (!this.y.length) return;
-      let minY = Math.min(...this.y), maxY = Math.max(...this.y);
-      if (minY === maxY) { minY -= 1; maxY += 1; }
-      const minX = Math.min(...this.x), maxX = Math.max(...this.x); const spanX = maxX === minX ? 1 : maxX-minX;
-      ctx.fillText(`${maxY.toFixed(3)} ${this.unit}`, 3, top + 7); ctx.fillText(`${minY.toFixed(3)} ${this.unit}`, 3, h-bottom);
-      ctx.strokeStyle = this.lineColour; ctx.lineWidth = 1.6; ctx.beginPath();
-      this.y.forEach((value, index) => {
-        const px = left + ((this.x[index]-minX)/spanX)*(w-left-right);
-        const py = top + (1-(value-minY)/(maxY-minY))*(h-top-bottom);
-        index ? ctx.lineTo(px,py) : ctx.moveTo(px,py);
-      }); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (let i = 0; i <= 4; i++) ctx.fillText(si(maxY - (maxY - minY) * i/4, this.unit), left - 6, top + (h-top-bottom) * i/4);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      for (let i = 0; i <= 4; i++) { const value = minX + (maxX - minX) * i/4; ctx.fillText(this.xUnit === 's' ? `${+value.toFixed(2)} s` : si(value, this.xUnit), Math.min(w - right - 14, Math.max(left + 10, px(value))), h - bottom + 6); }
+      // Where a step begins: a line with its name, so the trace reads as the profile's steps.
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.setLineDash([3, 3]);
+      this.marks.filter(mark => mark.t >= minX && mark.t <= maxX).forEach(mark => {
+        ctx.strokeStyle = dim; ctx.beginPath(); ctx.moveTo(px(mark.t), top); ctx.lineTo(px(mark.t), h - bottom); ctx.stroke();
+        ctx.fillText(mark.name, Math.min(px(mark.t) + 4, w - right - 60), 16);
+      });
+      ctx.setLineDash([]);
+      ctx.strokeStyle = token(this.colour) || this.colour; ctx.lineWidth = 1.4; ctx.lineJoin = 'round'; ctx.beginPath();
+      this.y.forEach((value, index) => { index ? ctx.lineTo(px(this.x[index]), py(value)) : ctx.moveTo(px(this.x[index]), py(value)); });
+      ctx.stroke();
+      const mean = this.y.reduce((sum, value) => sum + value, 0) / this.y.length;
+      ctx.fillStyle = dim; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+      ctx.fillText(`mean ${si(mean, this.unit)} · ${this.y.length} points`, w - right, 2);
     }
   }
 
-  const powerChart = new TraceChart(document.getElementById('power-chart'), document.getElementById('power-empty'), '#89b4fa', 'A');
-  const rfChart = new TraceChart(document.getElementById('rf-chart'), document.getElementById('rf-empty'), '#a6e3a1', 'dBm');
+  const powerChart = new TraceChart(document.getElementById('power-chart'), document.getElementById('power-empty'), 'accent', 'A');
+  const rfChart = new TraceChart(document.getElementById('rf-chart'), document.getElementById('rf-empty'), 'green', 'dBm', 'Hz');
 
   btnStart.addEventListener('click', async () => {
     const profile = profileInput.value.trim();
-    if (!profile) { setMessage('Enter a profile JSON path before starting.', 'error'); profileInput.focus(); return; }
+    if (!profile) { setMessage('Choose a test profile first: click the field for the list.', 'error'); profileInput.focus(); return; }
+    localStorage.setItem('pyontrust.hil.profile', profile);
     btnStart.disabled = true; setMessage(`Starting ${profile}…`);
     try {
       await request('/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({profile})});
-      setMessage('Run start requested.', 'success'); await pollStatus();
+      setMessage(`${stem(profile)} runs…`, 'success'); wasRunning = true; await pollStatus();
     } catch (error) { setMessage(error.message, 'error'); btnStart.disabled = false; }
   });
   btnStop.addEventListener('click', async () => {
@@ -196,17 +279,20 @@
     catch (error) { setMessage(error.message, 'error'); btnStop.disabled = false; }
   });
 
+  let wasRunning = false;
   async function pollStatus() {
     try {
       const data = await request('/status');
       const state = String(data.state || 'idle').toLowerCase();
+      const runs = state === 'running' || state === 'stopping';
+      if (wasRunning && !runs) { pollHistory(); pollEvents(); setMessage(data.last_error ? `The run ended with an error: ${data.last_error}` : 'The run has ended: its result is under Test progress.', data.last_error ? 'error' : 'success'); }
+      wasRunning = runs;
       runState.textContent = state;
       runState.className = 'badge ' + (state === 'running' ? 'badge-ok' : state === 'error' ? 'badge-err' : state === 'stopping' ? 'badge-warn' : 'badge-info');
       btnStart.disabled = state === 'running' || state === 'stopping';
       btnStop.disabled = state !== 'running';
       const steps = Array.isArray(data.steps) ? data.steps : [];
       if (steps.length) renderSteps(steps, data.current_step);
-      if (Array.isArray(data.instruments)) renderInstruments(data.instruments);
     } catch (error) {
       runState.textContent = 'offline'; runState.className = 'badge badge-err'; btnStart.disabled = false; btnStop.disabled = true;
       setMessage(`HIL status unavailable: ${error.message}`, 'error');
@@ -224,9 +310,20 @@
     });
   }
 
-  function renderInstruments(instruments) {
-    const target = document.getElementById('instrument-badges'); target.replaceChildren();
-    instruments.forEach(item => { const badge = document.createElement('span'); badge.className = `badge ${item.connected === false ? 'badge-err' : 'badge-ok'}`; badge.style.marginRight = '4px'; badge.textContent = item.name || item.type || String(item); target.append(badge); });
+  function describeEvent(event) {
+    if (event.ch === 'can') return `CAN ${event.arbitration_id !== undefined ? '0x' + Number(event.arbitration_id).toString(16) : ''} ${event.data ?? ''}`.trim();
+    const fields = Object.entries(event.fields || {}).filter(([, value]) => value !== null && value !== undefined && value !== '');
+    return `${String(event.label || event.ch || 'event').replace(/_/g, ' ')}${fields.length ? ': ' + fields.map(([key, value]) => key === 'step' || key === 'test' ? value : `${key} ${value}`).join(', ') : ''}`;
+  }
+
+  function renderVerdict(run) {
+    const target = document.getElementById('verdict');
+    if (!run || !run.verdict) { target.innerHTML = `<span class="panel-empty verdict-empty">${run && run.state === 'finished' ? 'This profile has no limits, so the run has no verdict' : 'The limits of the profile decide PASS or FAIL when the run ends'}</span>`; return; }
+    const rows = (run.results || []).map(result => `<tr><td>${escapeHtml(result.step || 'whole run')}</td><td>${escapeHtml(String(result.metric || '').replace(/_(a|v|w|s|hz)$/, '').replace(/_/g, ' '))}</td>`
+      + `<td>${escapeHtml(si(result.value, unitOf(result.metric || '')))}</td><td>${escapeHtml(String(result.limit || '').replace(/(min|max)=([-+.\de]+)/g, (_, kind, value) => `${kind} ${si(value, unitOf(result.metric || ''))}`))}</td>`
+      + `<td><span class="badge ${result.verdict === 'PASS' ? 'badge-ok' : 'badge-err'}">${escapeHtml(result.verdict || '')}</span></td></tr>`).join('');
+    target.innerHTML = `<div class="verdict-head"><span class="badge ${run.verdict === 'PASS' ? 'badge-ok' : 'badge-err'}">${escapeHtml(run.verdict)}</span><span>${escapeHtml(stem(run.profile))}${run.simulated ? ' · simulated meter' : ''}</span></div>`
+      + (rows ? `<div class="table-scroll"><table class="verdict-table"><thead><tr><th>Step</th><th>Measured</th><th>Value</th><th>Limit</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '');
   }
 
   function renderEvents(events) {
@@ -235,7 +332,7 @@
     events.slice(-60).reverse().forEach(event => {
       const row = document.createElement('div'); row.className = 'event-row';
       const time = document.createElement('span'); time.className = 'ts'; time.textContent = `${Number(event.t_s || 0).toFixed(3)} s`;
-      const copy = document.createElement('span'); copy.textContent = `${event.label || event.ch || 'event'}: ${JSON.stringify(event)}`;
+      const copy = document.createElement('span'); copy.textContent = describeEvent(event);
       row.append(time, copy); eventLog.append(row);
     });
   }
@@ -243,10 +340,11 @@
   async function pollEvents() {
     try {
       const [markers, canEvents, powerEvents, rfEvents] = await Promise.all([
-        request('/events/marker?n=50'), request('/events/can?n=50'), request('/events/power?n=200'), request('/events/rf?n=200').catch(() => []),
+        request('/events/marker?n=50'), request('/events/can?n=50'), request('/events/power?n=4000'), request('/events/rf?n=200').catch(() => []),
       ]);
       const power = Array.isArray(powerEvents) ? powerEvents : [];
-      powerChart.setData(power.map(e => e.t_s), power.map(e => e.current_a));
+      const marks = (Array.isArray(markers) ? markers : []).filter(e => e.label === 'step active').map(e => ({t: Number(e.t_s), name: e.fields?.step || ''}));
+      powerChart.setData(power.map(e => e.t_s), power.map(e => e.current_a), marks);
       const rf = Array.isArray(rfEvents) ? rfEvents : [];
       rfChart.setData(rf.map(e => e.frequency_hz ?? e.freq_hz ?? e.t_s), rf.map(e => e.power_dbm ?? e.dbm));
       renderEvents([...(Array.isArray(markers)?markers:[]), ...(Array.isArray(canEvents)?canEvents:[])].sort((a,b) => Number(a.t_s||0)-Number(b.t_s||0)));
@@ -257,12 +355,16 @@
     try {
       const runs = await request('/history?limit=10');
       const target = document.getElementById('history-list'); target.replaceChildren();
+      renderVerdict(Array.isArray(runs) ? runs[0] : null);
       if (!Array.isArray(runs) || !runs.length) { target.innerHTML = '<div class="panel-empty">No runs yet</div>'; return; }
       runs.forEach(run => {
         const row = document.createElement('div'); row.className = 'history-entry';
-        const profile = document.createElement('span'); profile.textContent = run.profile || run.run_id || 'Unnamed run';
-        const badge = document.createElement('span'); badge.className = `badge ${run.state === 'finished' ? 'badge-ok' : run.state === 'running' ? 'badge-info' : 'badge-err'}`; badge.textContent = run.state || 'unknown';
-        row.append(profile,badge); target.append(row);
+        const name = document.createElement(run.artifact ? 'a' : 'span'); name.textContent = stem(run.profile) || run.run_id || 'Unnamed run';
+        if (run.artifact) { name.href = `/artifacts/?q=${encodeURIComponent(run.artifact)}`; name.title = 'Its files, in Artifacts'; }
+        const when = document.createElement('span'); when.className = 'when'; when.textContent = run.started_at ? new Date(run.started_at * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '';
+        const badge = document.createElement('span'); const shown = run.verdict || run.state || 'unknown';
+        badge.className = `badge ${shown === 'PASS' || shown === 'finished' ? 'badge-ok' : shown === 'running' ? 'badge-info' : shown === 'stopped' ? 'badge-warn' : 'badge-err'}`; badge.textContent = shown; badge.title = run.error || '';
+        row.append(name, when, badge); target.append(row);
       });
     } catch (error) { document.getElementById('history-list').innerHTML = `<div class="panel-empty">History unavailable</div>`; }
   }

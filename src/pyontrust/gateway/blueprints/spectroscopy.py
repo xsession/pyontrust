@@ -141,7 +141,10 @@ def run_spectrum() -> Response:
     # only peaks at >= 20% of the strongest peak (real emission lines).
     sig_floor = 0.2 * float(spectrum.max()) if spectrum.size else 0.0
     peaks_raw = [(i, v) for i, v in peaks_raw if v >= sig_floor]
-    lamp_for_label = str(body.get("lamp", "mercury")) if mode == "simulated" else "mercury"
+    # The lamp whose known lines the found ones are compared with: for an uploaded image too, it is the one asked for
+    lamp_for_label = str(body.get("lamp", "mercury"))
+    if lamp_for_label not in KNOWN_LINES_NM:
+        lamp_for_label = "mercury"
     peaks: list[dict[str, Any]] = []
     for idx, value in peaks_raw:
         nm = float(grid_nm[idx])
@@ -160,7 +163,7 @@ def run_spectrum() -> Response:
         "n_bins": int(n_bins),
         "nm_min": nm_min, "nm_max": nm_max,
         "n_peaks": len(peaks),
-        "strongest_nm": peaks[0]["nm"] if peaks else None,
+        "strongest_nm": max(peaks, key=lambda peak: peak["intensity"])["nm"] if peaks else None,
         "max_intensity": round(float(s.max()), 1) if s.size else 0.0,
         "median_intensity": round(float(np.median(s)), 1) if s.size else 0.0,
         "elapsed_s": round(time.time() - t0, 3),

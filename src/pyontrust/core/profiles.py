@@ -55,6 +55,7 @@ def run_profile(
     stop: Optional[threading.Event] = None,
     bench_overrides: Optional[dict[str, Any]] = None,
     meta: Optional[dict[str, Any]] = None,
+    telemetry: Optional[Callable[[str, dict[str, Any]], None]] = None,
 ) -> pathlib.Path:
     """Execute a test profile (or the file of one) and return the artifacts directory.
 
@@ -93,7 +94,7 @@ def run_profile(
             instruments[name] = CalibratedMeter(instruments[name], cal)
     recorders = _build_recorders(raw.get("recorders") or [])
 
-    runner = PowerTestRunner(artifacts_root=root, stop=stop)
+    runner = PowerTestRunner(artifacts_root=root, stop=stop, telemetry=telemetry)
     artifacts = runner.run(test=test, instruments=instruments, recorders=recorders,
                            meta={**(raw.get("meta") or {}), **(meta or {})} or None, limits=limits)
     return artifacts.root_dir

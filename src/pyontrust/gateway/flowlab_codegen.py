@@ -19,6 +19,8 @@ import textwrap
 from collections import defaultdict, deque
 from typing import Any
 
+from pyontrust.gateway.flowlab_sdr import SDR_OUTPUTS, generate as _sdr_generate
+
 # ═══════════════════════════════════════════════════════════════════════
 # Diagram extraction from exported Python scripts
 # ═══════════════════════════════════════════════════════════════════════
@@ -1818,6 +1820,8 @@ GENERATORS: dict[str, Any] = {
     "serial_send":     _gen_serial_send,
     "load_profile":    _gen_load_profile,
     "benchmark_timer": _gen_benchmark_timer,
+    # Software defined radio: these run the same code as in FlowLab
+    **{_sdr_type: _sdr_generate(_sdr_type) for _sdr_type in SDR_OUTPUTS},
 }
 
 
@@ -1955,6 +1959,7 @@ def diagram_to_python(diagram: dict[str, Any], *, script_name: str = "flowlab_ex
             "load_profile": ["profile"], "benchmark_timer": ["elapsed_s"],
             "android_torch": ["ok", "state"],
             "lux_measure": ["result", "webcam_lux", "android_lux", "correlation"],
+            **SDR_OUTPUTS,
         }
         ports = _OUTPUTS.get(btype, [])
         return {p: out_var(bid, p) for p in ports}

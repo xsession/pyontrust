@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="/static/shell/shell.css">
   <link rel="stylesheet" href="/static/shell/ui-foundation.css">
   <link rel="stylesheet" href="/config/static/app.css">
+  <link rel="stylesheet" href="/static/shell/host-theme.css">
+  <script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#config-editor">Skip to configuration editor</a>
@@ -57,6 +59,8 @@
               <div class="name-input-row"><input id="config-name" type="text" spellcheck="false" autocomplete="off"><span>.json</span></div>
             </div>
             <div class="editor-actions">
+              <button class="btn" id="run-button" type="button" hidden title="Open this profile in the HIL Dashboard, ready to start">▶ Run…</button>
+              <button class="btn" id="copy-button" type="button" title="Start a new file with this content">Duplicate</button>
               <button class="btn" id="format-button" type="button">Format JSON</button>
               <button class="btn btn-danger" id="delete-button" type="button">Delete</button>
               <button class="btn btn-primary" id="save-button" type="button">Save</button>
@@ -66,6 +70,12 @@
             <span id="editor-state" class="editor-state">Ready</span>
             <span id="editor-stats">0 lines · 0 bytes</span>
           </div>
+          <div id="config-summary" class="config-summary" aria-live="polite"></div>
+          <div id="view-tabs" class="view-tabs" role="group" aria-label="How the file is shown">
+            <button type="button" data-view="visual" aria-pressed="true" title="Forms, lists and a timeline">Visual editor</button>
+            <button type="button" data-view="json" aria-pressed="false" title="The text that is saved">JSON</button>
+          </div>
+          <div id="visual-editor" class="visual-editor" aria-label="Visual editor"></div>
           <label class="sr-only" for="json-editor">Configuration JSON</label>
           <textarea id="json-editor" class="json-editor" wrap="off" spellcheck="false" autocomplete="off" aria-describedby="json-help"></textarea>
           <p id="json-help" class="editor-help">Valid JSON object required. Press Ctrl+S or Command+S to save; Tab inserts two spaces.</p>
@@ -88,6 +98,7 @@
   </dialog>
 
   <script src="/static/shell/ui-foundation.js"></script>
+  <script src="/config/static/visual.js"></script>
   <script src="/config/static/app.js"></script>
 </body>
 </html>

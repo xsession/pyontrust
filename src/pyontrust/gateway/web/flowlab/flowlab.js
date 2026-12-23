@@ -547,6 +547,95 @@
       outputs: [{name:'replayed', dtype:'number'}],
       params: {interface:{type:'select',default:'socketcan',options:['pcan','socketcan','vector','kvaser','ixxat','virtual']}, channel:{type:'text',default:'can0'}, bitrate:{type:'select',default:'500000',options:['125000','250000','500000','1000000']}, speed_factor:{type:'slider',default:1,min:0.1,max:10,step:0.1}},
       hint: 'Replay captured CAN traffic back onto the bus' },
+
+    // ═══════════════════════════════════════════════════════════
+    // SDR — software defined radio: HackRF One and the pyontrust.sdr signal processing (flowlab_sdr.py)
+    // ═══════════════════════════════════════════════════════════
+
+    { cat: 'SDR', type: 'sdr_hackrf_source', label: 'HackRF One', icon: '📡', colour: '#94e2d5',
+      inputs: [], outputs: [{name:'iq', dtype:'iq'}],
+      params: {freq_mhz:{type:'number',default:100}, sample_rate_msps:{type:'slider',default:2,min:2,max:20,step:0.5}, duration_s:{type:'slider',default:0.25,min:0.01,max:5,step:0.01}, lna_gain_db:{type:'slider',default:16,min:0,max:40,step:8}, vga_gain_db:{type:'slider',default:20,min:0,max:62,step:2}, amp_enable:{type:'checkbox',default:false}, serial:{type:'text',default:''}},
+      hint: 'Receive with the HackRF One (1 MHz – 6 GHz, 2 – 20 MS/s)' },
+
+    { cat: 'SDR', type: 'sdr_hackrf_sweep', label: 'HackRF Sweep', icon: '🧹', colour: '#94e2d5',
+      inputs: [], outputs: [{name:'spectrum', dtype:'dict'},{name:'peaks', dtype:'dict'}],
+      params: {start_mhz:{type:'number',default:80}, stop_mhz:{type:'number',default:110}, bin_width_khz:{type:'slider',default:500,min:5,max:5000,step:5}, sweeps:{type:'slider',default:1,min:1,max:20,step:1}, n_peaks:{type:'slider',default:5,min:1,max:20,step:1}, lna_gain_db:{type:'slider',default:16,min:0,max:40,step:8}, vga_gain_db:{type:'slider',default:20,min:0,max:62,step:2}, amp_enable:{type:'checkbox',default:false}},
+      hint: 'Power over a wide band, up to 0 – 7250 MHz (hackrf_sweep)' },
+
+    { cat: 'SDR', type: 'sdr_file_source', label: 'IQ File', icon: '📼', colour: '#94e2d5',
+      inputs: [], outputs: [{name:'iq', dtype:'iq'}],
+      params: {path:{type:'text',default:'artifacts/sdr/capture.cs8'}, format:{type:'select',default:'auto',options:['auto','cs8','cu8','cs16','cf32']}, sample_rate_msps:{type:'number',default:2}, center_freq_mhz:{type:'number',default:100}, max_samples:{type:'number',default:4000000}},
+      hint: 'Read an IQ recording (HackRF .cs8, RTL-SDR .cu8, GNU Radio .cf32)' },
+
+    { cat: 'SDR', type: 'sdr_simulated_source', label: 'Simulated Band', icon: '🎭', colour: '#94e2d5',
+      inputs: [], outputs: [{name:'iq', dtype:'iq'}],
+      params: {freq_mhz:{type:'number',default:100}, sample_rate_msps:{type:'slider',default:2,min:2,max:20,step:0.5}, duration_s:{type:'slider',default:0.25,min:0.01,max:5,step:0.01}, lna_gain_db:{type:'slider',default:16,min:0,max:40,step:8}, vga_gain_db:{type:'slider',default:20,min:0,max:62,step:2}},
+      hint: 'Made-up band without a radio: an FM station (1 kHz tone) at +200 kHz, two carriers, noise' },
+
+    { cat: 'SDR', type: 'sdr_signal_source', label: 'IQ Signal Source', icon: '〜', colour: '#94e2d5',
+      inputs: [], outputs: [{name:'iq', dtype:'iq'}],
+      params: {waveform:{type:'select',default:'cosine',options:['cosine','sine','square','triangle','sawtooth','constant']}, frequency_khz:{type:'number',default:100}, amplitude:{type:'slider',default:0.5,min:0,max:1,step:0.01}, noise:{type:'slider',default:0.01,min:0,max:1,step:0.001}, sample_rate_msps:{type:'number',default:2}, duration_s:{type:'slider',default:0.1,min:0.01,max:5,step:0.01}, center_freq_mhz:{type:'number',default:100}},
+      hint: 'Generated complex waveform with noise' },
+
+    { cat: 'SDR', type: 'sdr_channel', label: 'Channel Select', icon: '🎚', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'iq', dtype:'iq'}],
+      params: {offset_khz:{type:'number',default:0}, bandwidth_khz:{type:'number',default:200}, decimation:{type:'number',default:0}},
+      hint: 'Tune to a channel, filter it out, lower the rate (frequency translating FIR; decimation 0 = automatic)' },
+
+    { cat: 'SDR', type: 'sdr_filter', label: 'IQ Filter', icon: '⧫', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'iq', dtype:'iq'}],
+      params: {kind:{type:'select',default:'low_pass',options:['low_pass','high_pass','band_pass','band_stop']}, low_khz:{type:'number',default:50}, high_khz:{type:'number',default:100}, transition_khz:{type:'number',default:10}, window:{type:'select',default:'hamming',options:['hamming','hann','blackman','blackmanharris','rectangular']}, decimation:{type:'number',default:1}},
+      hint: 'FIR filter; low-pass uses high_khz, high-pass low_khz, band filters both (relative to the centre)' },
+
+    { cat: 'SDR', type: 'sdr_resample', label: 'IQ Resample', icon: '⇅', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'iq', dtype:'iq'}],
+      params: {rate_ksps:{type:'number',default:48}},
+      hint: 'Change the sample rate (polyphase rational resampler)' },
+
+    { cat: 'SDR', type: 'sdr_agc', label: 'AGC', icon: '📈', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'iq', dtype:'iq'}],
+      params: {reference:{type:'slider',default:0.5,min:0.01,max:1,step:0.01}, attack_ms:{type:'slider',default:10,min:0.1,max:500,step:0.1}, max_gain:{type:'number',default:10000}},
+      hint: 'Automatic gain control' },
+
+    { cat: 'SDR', type: 'sdr_dc_block', label: 'DC Block', icon: '⊘', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'iq', dtype:'iq'}],
+      params: {time_constant_ms:{type:'slider',default:2,min:0.1,max:100,step:0.1}},
+      hint: 'Remove the spike in the middle of the spectrum' },
+
+    { cat: 'SDR', type: 'sdr_demod', label: 'Demodulator', icon: '🔊', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'audio', dtype:'power_trace'}],
+      params: {mode:{type:'select',default:'wbfm',options:['wbfm','nbfm','am']}, offset_khz:{type:'number',default:0}, bandwidth_khz:{type:'number',default:0}, audio_rate_hz:{type:'select',default:'16000',options:['8000','16000','32000','48000']}},
+      hint: 'Broadcast FM, narrow-band FM or AM to audio (bandwidth 0 = the usual one of the mode)' },
+
+    { cat: 'SDR', type: 'sdr_spectrum', label: 'RF Spectrum', icon: '🌈', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'spectrum', dtype:'dict'},{name:'peaks', dtype:'dict'},{name:'peak_freq_hz', dtype:'number'},{name:'peak_db', dtype:'number'}],
+      params: {fft_size:{type:'select',default:'2048',options:['256','512','1024','2048','4096','8192','16384']}, window:{type:'select',default:'blackmanharris',options:['blackmanharris','hann','hamming','blackman','rectangular']}, averages:{type:'slider',default:64,min:1,max:512,step:1}, n_peaks:{type:'slider',default:5,min:1,max:20,step:1}},
+      hint: 'Averaged spectrum in dBFS with its peaks' },
+
+    { cat: 'SDR', type: 'sdr_waterfall', label: 'RF Waterfall', icon: '🌊', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [],
+      params: {title:{type:'text',default:'Waterfall'}, fft_size:{type:'select',default:'256',options:['64','128','256','512','1024']}, rows:{type:'slider',default:48,min:8,max:128,step:8}, colorscale:{type:'select',default:'Inferno',options:['Inferno','Viridis','Plasma','Hot','Jet','Blues']}},
+      hint: 'Spectrum over the time of the capture' },
+
+    { cat: 'SDR', type: 'sdr_power', label: 'Channel Power', icon: '📶', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'power_db', dtype:'number'}],
+      params: {low_khz:{type:'number',default:0}, high_khz:{type:'number',default:0}},
+      hint: 'Power in dBFS, of everything or of a band (low = high: everything). Feed a Threshold with it.' },
+
+    { cat: 'SDR', type: 'sdr_iq_to_trace', label: 'IQ → Trace', icon: '↦', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'trace', dtype:'power_trace'}],
+      params: {component:{type:'select',default:'magnitude',options:['magnitude','real','imag','phase','power_db']}, max_points:{type:'number',default:20000}},
+      hint: 'One real signal out of the complex samples, for Plot Trace and the analysis blocks' },
+
+    { cat: 'SDR', type: 'sdr_file_sink', label: 'IQ File Sink', icon: '💾', colour: '#94e2d5',
+      inputs: [{name:'iq', dtype:'iq'}], outputs: [{name:'path', dtype:'string'}],
+      params: {path:{type:'text',default:'artifacts/sdr/capture'}, format:{type:'select',default:'cs8',options:['cs8','cu8','cs16','cf32']}},
+      hint: 'Save an IQ recording, with a .json beside it that holds rate and frequency' },
+
+    { cat: 'SDR', type: 'sdr_wav_sink', label: 'WAV File Sink', icon: '🎵', colour: '#94e2d5',
+      inputs: [{name:'audio', dtype:'power_trace'}], outputs: [{name:'path', dtype:'string'}],
+      params: {path:{type:'text',default:'artifacts/sdr/audio.wav'}, normalise:{type:'checkbox',default:true}},
+      hint: 'Save demodulated audio as a WAV file' },
   ];
 
   // ══════════════════════════════════════════════════════════════
@@ -740,6 +829,7 @@
     'plot_trace','plot_xy','plot_histogram','plot_heatmap',
     'gauge_display','table_display','fft_spectrum',
     'live_video','waterfall_display',
+    'sdr_spectrum','sdr_waterfall','sdr_hackrf_sweep',
   ]);
 
   function blockDef(type) {
@@ -1436,6 +1526,7 @@
       case 'table':   _vizTable(div, viz, vizW, vizH); break;
       case 'video':   _vizVideo(div, viz, vizW, vizH); break;
       case 'waterfall': _vizWaterfall(div, viz, vizW, vizH); break;
+      case 'spectrum': _vizSpectrum(div, viz, vizW, vizH); break;
       default:
         div.innerHTML = `<div style="color:#cdd6f4;padding:8px;font-size:10px;">Unknown viz type: ${viz.type}</div>`;
     }
@@ -1677,12 +1768,59 @@
     }
     // Freq axis label
     const freq = viz.freq_hz || [];
-    if (freq.length) {
+    if (viz.freq_label) {                                      // RF: the band has two edges, neither of them 0
+      ctx.fillStyle = '#cdd6f4'; ctx.font = '8px monospace';
+      ctx.fillText(viz.freq_label[0], pad.l + 2, H - 6);
+      ctx.textAlign = 'end';
+      ctx.fillText(viz.freq_label[1], W - pad.r - 2, H - 6);
+    } else if (freq.length) {
       ctx.fillStyle = '#6c7086'; ctx.font = '7px monospace';
       ctx.fillText(`0`, pad.l, H - 1);
       ctx.textAlign = 'end';
       ctx.fillText(`${Math.round(freq[freq.length - 1])}Hz`, W - pad.r, H - 1);
     }
+  }
+
+  /* ── RF spectrum: levels in dB over frequency ────────── */
+  function _vizSpectrum(div, viz, W, H) {
+    const freq = viz.freq_hz || [], level = viz.level_db || [];
+    if (level.length < 2) { _vizEmpty(div, viz.title || 'Spectrum'); return; }
+    const c = _makeCanvas(div, W, H);
+    const ctx = c.getContext('2d');
+    _drawChartBg(ctx, W, H, viz.title);
+    const pad = {t:22, b:14, l:28, r:6};
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    let lo = Infinity, hi = -Infinity;
+    for (const v of level) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    lo = Math.floor(lo / 10) * 10; hi = Math.ceil((hi + 1) / 10) * 10;
+    const f0 = freq[0], f1 = freq[freq.length - 1];
+    const X = (f) => pad.l + (f - f0) / ((f1 - f0) || 1) * pw;
+    const Y = (v) => pad.t + (hi - v) / ((hi - lo) || 1) * ph;
+    ctx.font = '7px monospace'; ctx.textAlign = 'right';
+    const step = (hi - lo) > 60 ? 20 : 10;
+    for (let v = lo; v <= hi; v += step) {
+      ctx.strokeStyle = '#45475a'; ctx.lineWidth = 0.5;
+      ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(W - pad.r, Y(v)); ctx.stroke();
+      ctx.fillStyle = '#a6adc8'; ctx.fillText(String(v), pad.l - 3, Y(v) + 3);
+    }
+    ctx.fillStyle = 'rgba(148,226,213,0.22)';
+    ctx.beginPath(); ctx.moveTo(pad.l, pad.t + ph);
+    for (let i = 0; i < level.length; i++) ctx.lineTo(X(freq[i]), Y(level[i]));
+    ctx.lineTo(pad.l + pw, pad.t + ph); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#94e2d5'; ctx.lineWidth = 1.2; ctx.beginPath();
+    for (let i = 0; i < level.length; i++) i ? ctx.lineTo(X(freq[i]), Y(level[i])) : ctx.moveTo(X(freq[i]), Y(level[i]));
+    ctx.stroke();
+    const mhz = (f) => (f / 1e6).toFixed(Math.abs(f1 - f0) < 5e6 ? 3 : 1);
+    ctx.font = '8px monospace';
+    for (const pk of (viz.peaks || []).slice(0, 3)) {
+      const px = X(pk.freq_hz), py = Y(pk.level_db);
+      ctx.fillStyle = '#f38ba8'; ctx.beginPath(); ctx.arc(px, py, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f9e2af'; ctx.textAlign = px > W - 60 ? 'right' : 'left';
+      ctx.fillText(mhz(pk.freq_hz), px + (px > W - 60 ? -4 : 4), Math.max(pad.t + 8, py - 3));
+    }
+    ctx.fillStyle = '#a6adc8'; ctx.font = '7px monospace';
+    ctx.textAlign = 'left'; ctx.fillText(mhz(f0) + ' MHz', pad.l, H - 3);
+    ctx.textAlign = 'right'; ctx.fillText(mhz(f1) + ' MHz', W - pad.r, H - 3);
   }
 
   /* ── Canvas helpers ──────────────────────────────────── */
@@ -2163,6 +2301,17 @@
         'CAN Analyze performs deep reverse-engineering: counter detection, CRC guessing, bit transitions, signal extraction.',
         'CAN Replay re-transmits captured traffic — useful for regression testing and fuzzing.',
         'Supports PCAN, SocketCAN, Vector, Kvaser, IXXAT, and virtual (simulation) interfaces.',
+      ]
+    },
+    'SDR': {
+      icon: '📡', desc: 'Software defined radio: receive with a HackRF One, select channels, filter, demodulate and measure. The signal processing is pyontrust.sdr, a NumPy counterpart of GNU Radio; GNU Radio itself is not needed.',
+      tips: [
+        'Radio samples travel on "iq" wires together with their sample rate and centre frequency, so later blocks need not be told them.',
+        'HackRF One → RF Spectrum shows what is on the air; add Channel Select → Demodulator → Plot Trace or WAV File Sink to listen to one station.',
+        'Channel Power gives a number in dBFS: connect it to Threshold to turn "is the transmitter on, and strong enough?" into a verdict.',
+        'Levels are dBFS (relative to the full scale of the converter), not dBm: a HackRF is not a calibrated receiver.',
+        'Simulated Band and IQ Signal Source need no radio; a run that uses them is marked as simulated.',
+        'While the SDR page shows its live spectrum, HackRF One blocks take their samples from that same stream.',
       ]
     }
   };

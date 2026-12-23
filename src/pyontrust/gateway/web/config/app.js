@@ -185,13 +185,126 @@
     const singular = state.category === 'profiles' ? 'profile' : state.category === 'benches' ? 'bench' : 'limits';
     nameInput.value = `new_${singular}`;
     editor.disabled = false;
-    editor.value = '{\n  \n}';
+    editor.value = JSON.stringify(TEMPLATES[state.category](), null, 2);
     state.original = '';
     state.dirty = true;
     updateEditorState();
     nameInput.focus();
     nameInput.select();
     setMessage(`Creating a new ${singular} configuration.`);
+  }
+
+  // ── A new file begins as one that works, and every file says in words what it holds ──────────────────────────
+  const TEMPLATES = {
+    profiles: () => ({
+      name: 'new_profile', description: 'What this test finds out',
+      instruments: {power_meter: {type: 'simulated', params: {}}},
+      recorders: [],
+      limits: state.files.limits[0] ? `../limits/${state.files.limits[0].name}` : undefined,
+      steps: [{name: 'step_1', duration_s: 5.0, description: 'What the board does in this step', actions: [{type: 'mark', label: 'test_start'}]}],
+    }),
+    benches: () => ({
+      name: 'new_bench', description: 'The instruments on this bench',
+      instruments: [{type: 'simulated', enabled: true, params: {sample_rate_hz: 1000, base_current_a: 0.00001, noise_amplitude_a: 0.000001, voltage_v: 3.3}}],
+    }),
+    limits: () => ({
+      name: 'new_limits', description: 'What counts as PASS',
+      steps: {step_1: {limits: [{metric: 'avg_current_a', op: '<=', value: 0.00001, description: 'Mean current at most 10 µA'}]}},
+    }),
+  };
+  let instrumentTypes = null;                                   // the drivers that are installed; null until known
+  api('/bench/api/types').then(types => { instrumentTypes = Array.isArray(types) ? types : Object.keys(types || {}); updateSummary(); }).catch(() => {});
+
+  function si(value, unit) {
+    const v = Number(value);
+    if (!Number.isFinite(v)) return String(value);
+    if (v === 0 || !unit) return `${+v.toPrecision(4)} ${unit}`.trim();
+    const steps = [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n']];
+    const [scale, prefix] = steps.find(([s]) => Math.abs(v) >= s) || steps[steps.length - 1];
+    return `${+(v / scale).toPrecision(4)} ${prefix}${unit}`;
+  }
+  const unitOf = metric => /_a$/.test(metric) ? 'A' : /_v$/.test(metric) ? 'V' : /_w$/.test(metric) ? 'W' : /_j$/.test(metric) ? 'J' : /_s$/.test(metric) ? 's' : '';
+
+  /** What the file says, and what is wrong with it though it is valid JSON. */
+  function describe(category, data) {
+    const facts = [], problems = [];
+    const knownType = type => { if (instrumentTypes && type && !instrumentTypes.includes(type)) problems.push(`No driver named "${type}" is installed (there are: ${instrumentTypes.join(', ')})`); };
+    if (category === 'profiles') {
+      const steps = Array.isArray(data.steps) ? data.steps : (data.actions || []).filter(action => action && action.type === 'run');
+      const seconds = steps.reduce((sum, step) => sum + (Number(step.duration_s) || 0), 0);
+      facts.push(['Steps', steps.length ? steps.map(step => `${step.name || '?'} ${+(Number(step.duration_s) || 0).toFixed(2)} s`).join(' → ') + `  (${+seconds.toFixed(2)} s in all)` : 'none']);
+      const instruments = Object.entries(data.instruments || {});
+      facts.push(['Measures with', instruments.length ? instruments.map(([role, instrument]) => `${role}: ${instrument.type}`).join(', ') : 'the instruments of the bench']);
+      instruments.forEach(([, instrument]) => knownType(instrument.type));
+      if (!steps.length) problems.push('No step of type "run": the test would measure nothing');
+      steps.forEach(step => { if (!(Number(step.duration_s) > 0)) problems.push(`Step ${step.name || '?'} has no duration_s above 0`); });
+      const names = steps.map(step => step.name);
+      names.filter((name, i) => names.indexOf(name) !== i).forEach(name => problems.push(`Two steps are named ${name}: limits could not tell them apart`));
+      if (data.limits) {
+        const file = String(data.limits).split('/').pop();
+        facts.push(['Limits', file]);
+        if (state.files.limits.length && !state.files.limits.some(known => known.name === file)) problems.push(`The limits file ${file} is not among the limits`);
+      } else facts.push(['Limits', 'none: a run gets no PASS or FAIL']);
+    } else if (category === 'benches') {
+      const instruments = Array.isArray(data.instruments) ? data.instruments : [];
+      facts.push(['Instruments', instruments.length ? instruments.map(instrument => `${instrument.type}${instrument.enabled === false ? ' (off)' : ''}`).join(', ') : 'none']);
+      instruments.forEach(instrument => knownType(instrument.type));
+      if (!instruments.length) problems.push('No instrument: Connect all would open nothing');
+    } else {
+      const rows = [];
+      Object.entries(data.steps || {}).forEach(([step, spec]) => (spec.limits || []).forEach(limit => rows.push(`${step}: ${String(limit.metric || '?').replace(/_(a|v|w|j|s)$/, '').replace(/_/g, ' ')} ${limit.op || '?'} ${si(limit.value, unitOf(limit.metric || ''))}`)));
+      (data.limits || []).forEach(limit => rows.push(`whole run: ${limit.metric} ${limit.op} ${si(limit.value, unitOf(limit.metric || ''))}`));
+      facts.push(['Passes when', rows.length ? rows.join(' · ') : 'nothing is checked']);
+      if (!rows.length) problems.push('No limit: every run would pass');
+      const users = state.files.profiles.map(file => file.name);
+      if (users.length) facts.push(['Step names must match', 'those of the profile that names this file under "limits"']);
+    }
+    return {facts, problems};
+  }
+
+  function updateSummary() {
+    const target = document.getElementById('config-summary');
+    if (!target || editorContent.hidden) return;
+    let data;
+    try { data = parseEditor(); }
+    catch (error) {
+      // where in the text it breaks, as line and column
+      const at = /position (\d+)/.exec(error.message);
+      let where = '';
+      if (at) { const before = editor.value.slice(0, Number(at[1])).split('\n'); where = ` Line ${before.length}, column ${before[before.length - 1].length + 1}.`; }
+      target.innerHTML = `<p class="summary-problem">${escapeText(error.message)}${where}</p>`;
+      return;
+    }
+    const {facts, problems} = describe(state.category, data);
+    target.innerHTML = (data.description ? `<p class="summary-lead">${escapeText(data.description)}</p>` : '')
+      + `<dl>${facts.map(([key, value]) => `<dt>${escapeText(key)}</dt><dd>${escapeText(value)}</dd>`).join('')}</dl>`
+      + problems.map(problem => `<p class="summary-problem">⚠ ${escapeText(problem)}</p>`).join('');
+    const run = document.getElementById('run-button');
+    run.hidden = state.category !== 'profiles' || state.creating;
+    run.disabled = state.dirty;
+    run.title = state.dirty ? 'Save first: the dashboard runs the saved file' : 'Open this profile in the HIL Dashboard, ready to start';
+  }
+
+  function duplicate() {
+    let data;
+    try { data = parseEditor(); } catch (error) { setMessage(error.message, 'error'); return; }
+    const from = nameInput.value;
+    state.selected = ''; state.creating = true;
+    renderList();
+    nameInput.disabled = false;
+    nameInput.value = `${baseName(from)}_copy`;
+    if (typeof data.name === 'string') data.name = `${data.name}_copy`;
+    editor.value = JSON.stringify(data, null, 2);
+    state.original = ''; state.dirty = true;
+    updateEditorState();
+    nameInput.focus(); nameInput.select();
+    setMessage(`A copy of ${from}: give it a name and save.`);
+  }
+
+  function runProfile() {
+    if (state.category !== 'profiles' || !state.selected || state.dirty) return;
+    localStorage.setItem('pyontrust.hil.profile', `data/profiles/${state.selected}`);
+    location.href = '/hil/';                                     // in the shell this is the tool's frame; its list follows
   }
 
   function confirmDiscard() {
@@ -213,6 +326,8 @@
     state.dirty = state.creating || editor.value !== state.original;
     editorState.className = `editor-state${state.dirty ? ' is-dirty' : ''}`;
     editorState.textContent = state.dirty ? 'Unsaved changes' : 'Saved';
+    updateSummary();
+    window.ConfigVisual?.sync(state.category);                  // the same file as a form (visual.js)
     try {
       parseEditor();
       editor.setAttribute('aria-invalid', 'false');
@@ -285,6 +400,8 @@
   document.getElementById('new-button').addEventListener('click', startNew);
   document.getElementById('save-button').addEventListener('click', save);
   document.getElementById('format-button').addEventListener('click', formatJson);
+  document.getElementById('copy-button').addEventListener('click', duplicate);
+  document.getElementById('run-button').addEventListener('click', runProfile);
   document.getElementById('delete-button').addEventListener('click', () => {
     if (state.creating) { clearEditor(); return; }
     if (!state.selected) return;
@@ -310,5 +427,13 @@
     event.returnValue = '';
   });
 
-  Promise.all(categories.map(category => loadCategory(category))).then(() => renderList());
+  Promise.all(categories.map(category => loadCategory(category))).then(async () => {
+    renderList();
+    // Another page asked for a file to be opened here ("Edit…" of the HIL Dashboard and of Lab Bench).
+    const wanted = (localStorage.getItem('pyontrust.config.open') || '').split('/');
+    localStorage.removeItem('pyontrust.config.open');
+    if (wanted.length !== 2 || !categories.includes(wanted[0])) return;
+    await switchCategory(wanted[0]);
+    if (state.files[wanted[0]].some(file => file.name === wanted[1])) openFile(wanted[1]);
+  });
 })();

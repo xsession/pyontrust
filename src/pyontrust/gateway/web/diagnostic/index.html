@@ -23,6 +23,11 @@
       padding: 14px 18px; text-align: center;
     }
     .summary-card .num { font-size: 28px; font-weight: 700; }
+    button.summary-card { font: inherit; color: inherit; cursor: pointer; height: auto; }
+    button.summary-card:hover { border-color: var(--fg-dim); }
+    button.summary-card[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg2)); }
+    .filter-note { margin: 0 0 10px; color: var(--fg-dim); font-size: 12px; }
+    .filter-note button { margin-left: 8px; }
     .summary-card .label { font-size: 11px; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; }
     .summary-card.ok .num { color: var(--green); }
     .summary-card.err .num { color: var(--red); }
@@ -71,7 +76,7 @@
     .hw-card-details .val { color: var(--fg); word-break: break-all; font-family: monospace; font-size: 11px; }
 
     .hw-card-error {
-      background: rgba(243,139,168,0.1); border: 1px solid var(--red);
+      background: color-mix(in srgb, var(--red) 10%, transparent); border: 1px solid var(--red);
       border-radius: 4px; padding: 6px 10px; font-size: 12px; color: var(--red);
       margin-bottom: 10px;
     }
@@ -85,8 +90,8 @@
       font-size: 12px; padding: 6px 10px; border-radius: 4px;
       margin-bottom: 10px;
     }
-    .test-result.pass { background: rgba(166,227,161,0.1); border: 1px solid var(--green); color: var(--green); }
-    .test-result.fail { background: rgba(243,139,168,0.1); border: 1px solid var(--red); color: var(--red); }
+    .test-result.pass { background: color-mix(in srgb, var(--green) 10%, transparent); border: 1px solid var(--green); color: var(--green); }
+    .test-result.fail { background: color-mix(in srgb, var(--red) 10%, transparent); border: 1px solid var(--red); color: var(--red); }
     .test-result .test-icon { font-size: 14px; }
     .test-result .test-msg { flex: 1; font-family: monospace; font-size: 11px; }
 
@@ -239,6 +244,8 @@
     }
   </style>
   <link rel="stylesheet" href="/static/shell/ui-foundation.css">
+  <link rel="stylesheet" href="/static/shell/host-theme.css">
+  <script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
 <main class="diag-page">
@@ -256,9 +263,9 @@
 
   <!-- Summary bar -->
   <div class="summary-bar" id="summary-bar" style="display:none">
-    <div class="summary-card ok"><div class="num" id="sum-ok">0</div><div class="label">Connected</div></div>
-    <div class="summary-card err"><div class="num" id="sum-err">0</div><div class="label">Errors</div></div>
-    <div class="summary-card miss"><div class="num" id="sum-miss">0</div><div class="label">Not Found</div></div>
+    <button type="button" class="summary-card ok" data-filter="ok" aria-pressed="false" title="Show only the devices that answer; press again for all"><div class="num" id="sum-ok">0</div><div class="label">Connected</div></button>
+    <button type="button" class="summary-card err" data-filter="error" aria-pressed="false" title="Show only the devices with an error; press again for all"><div class="num" id="sum-err">0</div><div class="label">Errors</div></button>
+    <button type="button" class="summary-card miss" data-filter="missing" aria-pressed="false" title="Show only what was looked for and not found; press again for all"><div class="num" id="sum-miss">0</div><div class="label">Not Found</div></button>
     <div class="summary-card time"><div class="num" id="sum-time">—</div><div class="label">Scan Time</div></div>
     <div class="summary-card tested"><div class="num" id="sum-tested">—</div><div class="label">Tests Passed</div></div>
   </div>
@@ -470,13 +477,25 @@ function renderSummary(summary, scanTime, testSummary) {
   document.getElementById('strip-miss').style.flex = summary.not_found;
 }
 
+// The summary tiles are the filter: 41 cards hide two errors, one press on "Errors" shows just those.
+let shownDevices = [], statusFilter = '';
+const filterOf = d => d.status === 'ok' ? 'ok' : d.status === 'error' ? 'error' : 'missing';
+document.querySelectorAll('.summary-card[data-filter]').forEach(card => card.addEventListener('click', () => {
+  statusFilter = statusFilter === card.dataset.filter ? '' : card.dataset.filter;
+  renderDevices(shownDevices);
+}));
+
 function renderDevices(devices) {
   const container = document.getElementById('hw-container');
+  shownDevices = devices;
+  document.querySelectorAll('.summary-card[data-filter]').forEach(card => card.setAttribute('aria-pressed', String(card.dataset.filter === statusFilter)));
+  devices.forEach((d, i) => { d._index = i; });                 // the cards' buttons name a device by its place in the scan
+  const all = devices;
+  if (statusFilter) devices = devices.filter(d => filterOf(d) === statusFilter);
 
   // Group by category
   const groups = {};
-  devices.forEach((d, i) => {
-    d._index = i;
+  devices.forEach((d) => {
     const cat = d.category || 'other';
     if (!groups[cat]) groups[cat] = [];
     groups[cat].push(d);
@@ -511,7 +530,9 @@ function renderDevices(devices) {
     html += `</div></div>`;
   }
 
-  container.innerHTML = html || '<div class="card" style="color:var(--fg-dim)">No devices found</div>';
+  const names = {ok: 'connected', error: 'with an error', missing: 'not found'};
+  const note = statusFilter ? `<p class="filter-note">Showing ${devices.length} of ${all.length}: ${names[statusFilter]}.<button type="button" class="btn" onclick="document.querySelector('.summary-card[data-filter=&quot;${statusFilter}&quot;]').click()">Show all</button></p>` : '';
+  container.innerHTML = note + (html || `<div class="card" style="color:var(--fg-dim)">${statusFilter ? 'No device is ' + names[statusFilter] + '.' : 'No devices found'}</div>`);
 }
 
 function renderCard(d) {

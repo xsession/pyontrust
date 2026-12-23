@@ -11,6 +11,7 @@ Run standalone::
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import json
 import logging
 import math
@@ -79,8 +80,12 @@ BLUEPRINTS: tuple[tuple[str, str | None], ...] = (
     ("diagnostic", "/diag"), ("hil", "/hil"), ("csv_plotter", "/csv"), ("bench", "/bench"), ("artifacts", "/artifacts"),
     ("config", "/config"), ("flowlab", "/flowlab"), ("can_diag", "/can"), ("thermal_measurement", "/thermal"),
     ("microscopy", "/micro"), ("scan3d", "/scan3d"), ("spectroscopy", "/spec"), ("ifdoc", "/ifdoc"),
-    ("waveforms", "/waveforms"),
+    ("waveforms", "/waveforms"), ("sdr", "/sdr"),
 )
+
+
+# The optional package a tool cannot work without, where its page itself loads without it
+TOOL_PACKAGES = {"micro": "cv2", "scan3d": "cv2"}
 
 
 def _missing_page(module: str, package: str) -> Blueprint:
@@ -107,6 +112,37 @@ gateway again:</p>
 user-select:all">pip install {escape(INSTALL_NAMES.get(package, package))}</code></div></main></body></html>"""), 503
 
     return bp
+
+
+def _live_run(log: Any, rate_hz: float = 100.0) -> Any:
+    """Puts a test run on the event channels as it goes, so the HIL Dashboard draws it: the power trace (thinned to
+    ``rate_hz``, a meter may give many thousand samples a second) and a marker for every step."""
+    from pyontrust.core.events import MarkerEvent, PowerEvent, TimestampedEvent
+
+    last = [-1.0]
+
+    def tell(kind: str, fields: dict[str, Any]) -> None:
+        t_s = float(fields.get("t_s") or 0.0)
+        if kind == "run":                                      # a new run: the last one's trace goes
+            for name in ("power", "marker", "can", "rf"):
+                channel = log.bus.get_channel(name)
+                if channel is not None:
+                    channel.clear()
+            last[0] = -1.0
+            log.publish("marker", MarkerEvent(t_s=0.0, wall_time=TimestampedEvent.now_wall(), source="runner",
+                                              label="run_start", fields={"test": fields.get("test")}))
+        elif kind == "power":
+            if t_s - last[0] >= 1.0 / rate_hz:
+                last[0] = t_s
+                log.publish("power", PowerEvent(t_s=t_s, wall_time=TimestampedEvent.now_wall(), source="power_meter",
+                                                current_a=float(fields.get("current_a") or 0.0),
+                                                voltage_v=float(fields.get("voltage_v") or 0.0)))
+        elif kind == "step":
+            log.publish("marker", MarkerEvent(t_s=t_s, wall_time=TimestampedEvent.now_wall(), source="runner",
+                                              label=f"step {fields.get('state')}",
+                                              fields={k: v for k, v in fields.items() if k in ("step", "error")}))
+
+    return tell
 
 
 # ── Application factory ─────────────────────────────────────────────────
@@ -157,6 +193,7 @@ def create_app(
 
     # Ensure default event channels exist
     app.extensions["log_service"].ensure_channels()
+    app.extensions["test_service"].on_telemetry = _live_run(app.extensions["log_service"])
 
     # ── Register built-in Blueprints ────────────────────────────────
     app.extensions["unavailable"] = {}
@@ -191,7 +228,17 @@ def create_app(
     # ── Health-check endpoint ───────────────────────────────────────
     @app.route("/api/health")
     def health():
-        return {"status": "ok", "version": _get_version(), "unavailable": app.extensions["unavailable"]}
+        # A tool whose page loads but whose work needs a package that is not there is told apart as well
+        lacking = {tool: package for tool, package in TOOL_PACKAGES.items()
+                   if tool not in app.extensions["unavailable"] and importlib.util.find_spec(package) is None}
+        return {"status": "ok", "version": _get_version(), "unavailable": {**lacking, **app.extensions["unavailable"]}}
+
+    @app.route("/api/deps")
+    def dependencies() -> dict[str, Any]:
+        """Every package and program the tools need, with whether it is there (python -m pyontrust.deps)."""
+        from pyontrust import deps
+
+        return deps.report()
 
     logger.info("Gateway app created — %d blueprints registered", len(app.blueprints))
     return app
@@ -219,12 +266,20 @@ def main() -> None:
     parser.add_argument("--artifacts", default=os.environ.get("PYONTRUST_ARTIFACTS", "artifacts"))
     parser.add_argument("--bench", default=os.environ.get("PYONTRUST_BENCH"))
     parser.add_argument("--debug", action="store_true")
+    parser.add_argument("--no-install", action="store_true",
+                        help="do not install missing Python packages at start (also PYONTRUST_AUTO_INSTALL=0)")
     args = parser.parse_args()
 
     logging.basicConfig(
         level=os.environ.get("PYONTRUST_LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
+
+    # Before the pages are loaded: a tool whose package is missing would be replaced by a "not installed" page.
+    if not args.no_install and os.environ.get("PYONTRUST_AUTO_INSTALL", "1").lower() not in ("0", "no", "false", "off"):
+        from pyontrust import deps
+
+        deps.ensure(say=lambda line: print(line, flush=True))
 
     app = create_app(
         artifacts_root=args.artifacts,

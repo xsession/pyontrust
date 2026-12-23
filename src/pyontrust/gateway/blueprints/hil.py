@@ -12,6 +12,7 @@ Mounts at ``/hil/`` and provides:
 """
 from __future__ import annotations
 
+import json
 import pathlib
 
 from flask import Blueprint, current_app, jsonify, request, send_from_directory
@@ -82,7 +83,22 @@ def history():
     if test_svc is None:
         return jsonify({"error": "Test service not available"}), 503
     limit = request.args.get("limit", 50, type=int)
-    return jsonify(test_svc.history(limit=limit))
+    runs = test_svc.history(limit=limit)
+    for run in runs:                                           # what the limits said of it, and where its files are
+        folder = pathlib.Path(run["artifacts_dir"]) if run.get("artifacts_dir") else None
+        if folder is None:
+            continue
+        run["artifact"] = folder.name
+        try:
+            verdict = json.loads((folder / "verdict.json").read_text(encoding="utf-8"))
+            run["verdict"], run["results"] = verdict.get("verdict"), verdict.get("results") or []
+        except (OSError, ValueError):
+            pass
+        try:
+            run["simulated"] = bool(json.loads((folder / "meta.json").read_text(encoding="utf-8")).get("simulated"))
+        except (OSError, ValueError):
+            pass
+    return jsonify(runs)
 
 
 # ── Event channels ──────────────────────────────────────────────────────

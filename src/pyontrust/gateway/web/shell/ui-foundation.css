@@ -23,7 +23,7 @@ body {
 }
 
 ::selection {
-  background: rgba(137, 180, 250, 0.34);
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
   color: var(--fg, #cdd6f4);
 }
 
@@ -188,7 +188,7 @@ label:has(input[type="radio"]) {
 
 /* ── Search field — shared component ─────────────────────────────── */
 .ui-search { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-h, 36px); padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius, 6px); background: var(--bg2, rgba(255,255,255,.04)); color: var(--fg-dim); transition: border-color .15s ease, box-shadow .15s ease; }
-.ui-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(137,180,250,.16); color: var(--fg); }
+.ui-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); }
 .ui-search.is-block { display: flex; width: 100%; }
 .ui-search-icon { flex: 0 0 auto; width: 14px; height: 14px; color: var(--fg-dim); pointer-events: none; transition: color .15s ease; }
 .ui-search:focus-within .ui-search-icon { color: var(--accent); }

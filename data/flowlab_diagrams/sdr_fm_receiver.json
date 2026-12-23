@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "sdr_hackrf_source",
+      "x": 40,
+      "y": 60,
+      "params": {
+        "freq_mhz": 100.4,
+        "sample_rate_msps": 2,
+        "duration_s": 0.5,
+        "lna_gain_db": 24,
+        "vga_gain_db": 30,
+        "amp_enable": false,
+        "serial": ""
+      }
+    },
+    {
+      "id": "b2",
+      "type": "sdr_dc_block",
+      "x": 240,
+      "y": 60,
+      "params": {
+        "time_constant_ms": 2
+      }
+    },
+    {
+      "id": "b3",
+      "type": "sdr_spectrum",
+      "x": 440,
+      "y": 20,
+      "params": {
+        "fft_size": "2048",
+        "window": "blackmanharris",
+        "averages": 64,
+        "n_peaks": 5
+      }
+    },
+    {
+      "id": "b4",
+      "type": "sdr_waterfall",
+      "x": 440,
+      "y": 350,
+      "params": {
+        "title": "Waterfall",
+        "fft_size": "256",
+        "rows": 48,
+        "colorscale": "Inferno"
+      }
+    },
+    {
+      "id": "b5",
+      "type": "sdr_channel",
+      "x": 790,
+      "y": 60,
+      "params": {
+        "offset_khz": 398,
+        "bandwidth_khz": 200,
+        "decimation": 0
+      }
+    },
+    {
+      "id": "b6",
+      "type": "sdr_demod",
+      "x": 990,
+      "y": 60,
+      "params": {
+        "mode": "wbfm",
+        "offset_khz": 0,
+        "bandwidth_khz": 0,
+        "audio_rate_hz": "16000"
+      }
+    },
+    {
+      "id": "b7",
+      "type": "plot_trace",
+      "x": 1190,
+      "y": 20,
+      "params": {
+        "title": "Audio",
+        "y_label": "Audio",
+        "style": "lines"
+      }
+    },
+    {
+      "id": "b8",
+      "type": "sdr_wav_sink",
+      "x": 1190,
+      "y": 300,
+      "params": {
+        "path": "artifacts/sdr/flowlab_fm.wav",
+        "normalise": true
+      }
+    },
+    {
+      "id": "b9",
+      "type": "sdr_power",
+      "x": 990,
+      "y": 200,
+      "params": {
+        "low_khz": 0,
+        "high_khz": 0
+      }
+    },
+    {
+      "id": "b10",
+      "type": "threshold",
+      "x": 990,
+      "y": 320,
+      "params": {
+        "metric": "power_db",
+        "max_val": 0,
+        "min_val": -45
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "w11",
+      "from": {
+        "block": "b1",
+        "port": "iq"
+      },
+      "to": {
+        "block": "b2",
+        "port": "iq"
+      }
+    },
+    {
+      "id": "w12",
+      "from": {
+        "block": "b2",
+        "port": "iq"
+      },
+      "to": {
+        "block": "b3",
+        "port": "iq"
+      }
+    },
+    {
+      "id": "w13",
+      "from": {
+        "block": "b2",
+        "port": "iq"
+      },
+      "to": {
+        "block": "b4",
+        "port": "iq"
+      }
+    },
+    {
+      "id": "w14",
+      "from": {
+        "block": "b2",
+        "port": "iq"
+      },
+      "to": {
+        "block": "b5",
+        "port": "iq"
+      }
+    },
+    {
+      "id": "w15",
+      "from": {
+        "block": "b5",
+        "port": "iq"
+      },
+      "to": {
+        "block": "b6",
+        "port": "iq"
+      }
+    },
+    {
+      "id": "w16",
+      "from": {
+        "block": "b6",
+        "port": "audio"
+      },
+      "to": {
+        "block": "b7",
+        "port": "trace"
+      }
+    },
+    {
+      "id": "w17",
+      "from": {
+        "block": "b6",
+        "port": "audio"
+      },
+      "to": {
+        "block": "b8",
+        "port": "audio"
+      }
+    },
+    {
+      "id": "w18",
+      "from": {
+        "block": "b5",
+        "port": "iq"
+      },
+      "to": {
+        "block": "b9",
+        "port": "iq"
+      }
+    },
+    {
+      "id": "w19",
+      "from": {
+        "block": "b9",
+        "port": "power_db"
+      },
+      "to": {
+        "block": "b10",
+        "port": "value"
+      }
+    }
+  ]
+}

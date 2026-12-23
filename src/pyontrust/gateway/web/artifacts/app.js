@@ -71,6 +71,28 @@
         time.textContent = formatTime(entry.created);
       }
       head.append(name, runid, time);
+      if (entry.verdict || entry.error) {
+        const verdict = document.createElement('span');
+        verdict.className = 'verdict ' + (entry.verdict === 'PASS' && !entry.error ? 'is-pass' : 'is-fail');
+        verdict.textContent = entry.error ? 'error' : entry.verdict;
+        verdict.title = entry.error || (entry.failed && entry.failed.length ? `Outside its limit: ${entry.failed.join(', ')}` : 'Every limit is kept');
+        name.after(verdict);
+      }
+
+      // What was measured, and the trace itself in small: the list answers "which run was that?" without opening files.
+      const facts = document.createElement('div');
+      facts.className = 'artifact-facts';
+      const summary = entry.summary || {};
+      const told = [['avg_current_a', 'mean', 'A'], ['max_current_a', 'peak', 'A'], ['avg_power_w', 'power', 'W'], ['energy_j', 'energy', 'J'], ['duration_s', 'for', 's']]
+        .filter(([key]) => Number.isFinite(summary[key])).map(([key, label, unit]) => `${label} ${si(summary[key], unit)}`);
+      if (entry.simulated) told.push('simulated meter');
+      facts.textContent = told.join(' · ');
+      const spark = document.createElement('canvas');
+      spark.className = 'artifact-spark';
+      spark.width = 320; spark.height = 44;
+      spark.setAttribute('role', 'img');
+      spark.setAttribute('aria-label', 'Current over the time of the run');
+      if (entry.has_trace) drawSpark(spark, entry.run_id);
 
       const badges = document.createElement('div');
       badges.className = 'badges';
@@ -94,7 +116,7 @@
       deleteButton.textContent = 'Delete';
 
       actions.append(filesButton, deleteButton);
-      item.append(head, badges, actions);
+      item.append(head, facts, ...(entry.has_trace ? [spark] : []), badges, actions);
       list.append(item);
 
       let filePanel = null;
@@ -154,6 +176,34 @@
       });
     }
   }
+
+  function si(value, unit) {
+    const v = Number(value);
+    if (!Number.isFinite(v)) return '—';
+    if (v === 0 || unit === 's') return `${+v.toPrecision(4)} ${unit}`;
+    const steps = [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n']];
+    const [scale, prefix] = steps.find(([s]) => Math.abs(v) >= s) || steps[steps.length - 1];
+    return `${+(v / scale).toPrecision(4)} ${prefix}${unit}`;
+  }
+
+  async function drawSpark(canvas, runId) {
+    try {
+      const res = await fetch(`/artifacts/api/${encodeURIComponent(runId)}/trace?points=320`);
+      if (!res.ok) return;
+      const { t_s: t, current_a: y } = await res.json();
+      if (!y || y.length < 2) return;
+      const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+      const min = Math.min(...y), max = Math.max(...y), span = max - min || 1, t0 = t[0], tSpan = t[t.length - 1] - t0 || 1;
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#89b4fa';
+      ctx.lineWidth = 1; ctx.beginPath();
+      y.forEach((value, i) => { const px = (t[i] - t0) / tSpan * (w - 2) + 1, py = h - 3 - (value - min) / span * (h - 6); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+      ctx.stroke();
+      canvas.title = `${si(min, 'A')} to ${si(max, 'A')} over ${+tSpan.toPrecision(3)} s`;
+    } catch { /* the small picture is a help, not a need */ }
+  }
+
+  const asked = new URLSearchParams(location.search).get('q');
+  if (asked) searchInput.value = asked;
 
   async function load() {
     if (controller) controller.abort();

@@ -59,15 +59,15 @@
     .ifdoc-panel th { background: var(--bg3); color: var(--fg); }
     .ifdoc-panel tr:nth-child(even) { background: var(--bg3); }
     .ifdoc-panel .ifdoc-row { display: flex; gap: 8px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
-    .ifdoc-panel input, .ifdoc-panel select { background: var(--bg3); color: var(--fg); border: 1px solid #585b70; border-radius: 4px; padding: 3px 6px; font-size: 12px; font-family: monospace; }
+    .ifdoc-panel input, .ifdoc-panel select { background: var(--bg3); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; font-size: 12px; font-family: monospace; }
     .ifdoc-panel input[type=number] { width: 80px; }
     .ifdoc-panel input[type=text] { width: 120px; }
     .ifdoc-panel button { background: var(--accent); color: var(--bg); border: none; border-radius: 4px; padding: 4px 12px; cursor: pointer; font-size: 12px; font-weight: bold; }
-    .ifdoc-panel button:hover { background: #74c7ec; }
+    .ifdoc-panel button:hover { background: var(--teal); }
     .ifdoc-panel button.danger { background: var(--red); }
-    .ifdoc-panel button.danger:hover { background: #eba0ac; }
-    .ifdoc-panel .ifdoc-result { background: #181825; border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px; margin: 4px 0; min-height: 1.4em; white-space: pre-wrap; word-break: break-all; color: var(--green); font-size: 12px; }
-    .ifdoc-panel label { color: #bac2de; font-size: 12px; min-width: 70px; }
+    .ifdoc-panel button.danger:hover { background: var(--red); }
+    .ifdoc-panel .ifdoc-result { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px; margin: 4px 0; min-height: 1.4em; white-space: pre-wrap; word-break: break-all; color: var(--green); font-size: 12px; }
+    .ifdoc-panel label { color: var(--fg-dim); font-size: 12px; min-width: 70px; }
     .ifdoc-panel .ifdoc-badge { display: inline-block; background: var(--border); color: var(--yellow); border-radius: 3px; padding: 1px 6px; font-size: 11px; margin-left: 6px; }
 
     /* ── Status bar ─────────────────────────────────────────── */
@@ -81,6 +81,25 @@
     .ifdoc-statusbar .status-dot.ok { background: var(--green); }
     .ifdoc-statusbar .status-dot.err { background: var(--red); }
     .ifdoc-statusbar .status-dot.demo { background: var(--yellow); }
+
+    /* ── Find, read all, log ─────────────────────────────────── */
+    .ifdoc-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--border); background: var(--bg2); }
+    .ifdoc-tools > .ui-search { flex: 1 1 240px; max-width: 420px; }
+    .ifdoc-tools input { flex: 1 1 240px; max-width: 420px; background: var(--bg3); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius, 4px); padding: 4px 8px; font-size: 12px; }
+    .ifdoc-tools button, .if-log-head button { background: var(--bg3); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius, 4px); padding: 4px 10px; font-size: 12px; cursor: pointer; }
+    .if-count { color: var(--fg-dim); font-size: 11px; min-width: 7em; }
+    .ifdoc-row.if-hidden, h4.if-hidden, .ifdoc-panel.if-hidden { display: none !important; }
+    .ifdoc-panel .ifdoc-result:empty { display: none; }
+    .ifdoc-panel .ifdoc-result.is-error { border-color: var(--red); color: var(--red); }
+    .ifdoc-panel .ifdoc-result .if-val { color: var(--green); font-weight: 700; }
+    .ifdoc-panel .ifdoc-result .if-alt { color: var(--fg-dim); }
+    .ifdoc-panel .ifdoc-result .if-kv { display: inline-block; margin-right: 12px; }
+    .ifdoc-panel .ifdoc-result .if-kv b { color: var(--fg-dim); font-weight: 400; }
+    .if-log { margin: 0 20px; border: 1px solid var(--border); border-top: 0; background: var(--bg); max-height: 220px; overflow: auto; font: 11px monospace; }
+    .if-log-head { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--bg2); border-bottom: 1px solid var(--border); font-family: inherit; }
+    .if-log-head span { color: var(--fg-dim); margin-right: auto; }
+    .if-log ol { margin: 0; padding: 4px 8px 4px 34px; } .if-log li { padding: 1px 0; overflow-wrap: anywhere; }
+    .if-log li.is-error { color: var(--red); } .if-log li time { color: var(--fg-dim); margin-right: 6px; }
 
     body { padding-bottom: 34px; }
     .ifdoc-panel { overflow-x: auto; }
@@ -101,8 +120,11 @@
       .ifdoc-panel button { min-height: 40px; }
       .ifdoc-statusbar { padding: 6px 10px; gap: 12px; }
     }
-  </style>
+  [hidden] { display: none !important; }
+</style>
   <link rel="stylesheet" href="/static/shell/ui-foundation.css">
+  <link rel="stylesheet" href="/static/shell/host-theme.css">
+  <script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
 
@@ -124,6 +146,18 @@
   <button class="ifdoc-tab" data-tab="i2c"><span class="tab-icon">🔩</span>I²C</button>
   <button class="ifdoc-tab" data-tab="spi"><span class="tab-icon">⚡</span>SPI</button>
 </nav>
+
+<div class="ifdoc-tools" role="search">
+  <input type="search" id="if-search" placeholder="Find a register, command or address…" autocomplete="off" aria-label="Find a register, command or address">
+  <span id="if-count" class="if-count" aria-live="polite"></span>
+  <button type="button" id="if-read-all" title="Press every Read of the interface that is shown, one after the other">Read all on this tab</button>
+  <button type="button" id="if-clear" title="Empty every result">Clear results</button>
+  <button type="button" id="if-log-toggle" aria-expanded="false" title="Every request that was made, with its answer">Request log</button>
+</div>
+<section id="if-log" class="if-log" hidden aria-label="Request log">
+  <div class="if-log-head"><b>Request log</b><span id="if-log-count"></span><button type="button" id="if-log-copy">Copy</button><button type="button" id="if-log-empty">Empty</button></div>
+  <ol id="if-log-list"></ol>
+</section>
 
 <!-- ── Tab panels ─────────────────────────────────────────────── -->
 <main class="ifdoc-content">
@@ -641,28 +675,58 @@
   // Prepend the blueprint mount prefix so they reach /ifdoc/api/...
   const API_PREFIX = "/ifdoc";
 
+  // ── Results a person reads: a number in decimal, hex and bits; an object as its fields; an error as what to do ──
+  const esc = (text) => String(text).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  function numberForms(n) {
+    if (!Number.isInteger(n) || n < 0 || n > 0xFFFFFFFF) return "";
+    const bits = n <= 0xFFFF ? " · 0b" + n.toString(2).padStart(n <= 0xFF ? 8 : 16, "0").replace(/(\d{4})(?=\d)/g, "$1_") : "";
+    return ` <span class="if-alt">0x${n.toString(16).toUpperCase().padStart(n <= 0xFF ? 2 : n <= 0xFFFF ? 4 : 8, "0")}${bits}</span>`;
+  }
+  function field(key, value) {
+    const shown = typeof value === "number" ? `<span class="if-val">${value}</span>${key === "value" || key === "raw" ? numberForms(value) : ""}`
+      : value !== null && typeof value === "object" ? esc(JSON.stringify(value)) : `<span class="if-val">${esc(value)}</span>`;
+    return `<span class="if-kv">${key === "value" ? "" : "<b>" + esc(key.replace(/_/g, " ")) + "</b> "}${shown}</span>`;
+  }
+  function showResult(resultEl, data, error) {
+    resultEl.classList.toggle("is-error", !!error);
+    if (error) { resultEl.textContent = error; return; }
+    resultEl.innerHTML = Object.entries(data).map(([key, value]) => field(key, value)).join("");
+    resultEl.title = JSON.stringify(data);
+  }
+  const LOG = [];
+  function logRequest(endpoint, params, data, error) {
+    LOG.unshift({ time: new Date(), endpoint, params, data, error });
+    LOG.length = Math.min(LOG.length, 200);
+    eid("if-log-count").textContent = `${LOG.length} request${LOG.length === 1 ? "" : "s"}`;
+    eid("if-log-list").innerHTML = LOG.map(entry => `<li class="${entry.error ? "is-error" : ""}"><time>${entry.time.toLocaleTimeString()}</time>`
+      + `${entry.params ? "WRITE" : "READ"} ${esc(entry.endpoint)}${entry.params ? " " + esc(JSON.stringify(entry.params)) : ""} → ${esc(entry.error || JSON.stringify(entry.data))}</li>`).join("");
+  }
+
   window.ifdocFetch = function(endpoint, params, resultEl) {
+    resultEl.classList.remove("is-error");
     resultEl.textContent = "…";
     requestCount++;
     eid("req-counter").textContent = "Requests: " + requestCount;
     eid("last-req").textContent = "Last: " + endpoint;
+    const done = (data, error) => { showResult(resultEl, data, error); logRequest(endpoint, params, data, error); };
 
     if (demoToggle.checked) {
       // Simulate network delay
-      setTimeout(() => {
-        resultEl.textContent = JSON.stringify(mockResponse(endpoint, params), null, 2);
-      }, 60 + Math.random() * 140);
-      return;
+      return new Promise(resolve => setTimeout(() => { done(mockResponse(endpoint, params)); resolve(); }, 60 + Math.random() * 140));
     }
 
     const url = API_PREFIX + endpoint;
     const opts = params
       ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(params)}
       : {method: "GET"};
-    fetch(url, opts)
-      .then(r => { if (!r.ok) throw new Error(r.status + " " + r.statusText); return r.json(); })
-      .then(d => { resultEl.textContent = JSON.stringify(d, null, 2); })
-      .catch(e => { resultEl.textContent = "ERROR: " + e; });
+    return fetch(url, opts)
+      .then(async r => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error === "not_connected" ? "No device answers: no driver is connected for this interface. " + (d.hint || "") + " Demo mode shows example answers." : (d.error || r.status + " " + r.statusText));
+        return d;
+      })
+      .then(d => done(d))
+      .catch(e => done(null, e.message || String(e)));
   };
 
   window.ifdocRead = function(endpoint, resultEl) {
@@ -678,6 +742,55 @@
     ifdocFetch(endpoint, params, resultEl);
   };
 
+  // ── Find, read all, clear, log ────────────────────────────
+  const activePanel = () => document.querySelector(".ifdoc-tab-panel.active");
+  function applySearch() {
+    const words = eid("if-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0, total = 0;
+    document.querySelectorAll(".ifdoc-tab-panel").forEach(tabPanel => {
+      let inTab = 0;
+      tabPanel.querySelectorAll(".ifdoc-row").forEach(row => {
+        let section = row.previousElementSibling;              // the heading the row stands under: "config", "status"
+        while (section && section.tagName !== "H4") section = section.previousElementSibling;
+        const text = (row.textContent + " " + (section?.textContent || "") + " " + (row.closest(".ifdoc-panel")?.querySelector("h3")?.textContent || "")).toLowerCase();
+        const hit = words.every(word => text.includes(word));
+        row.classList.toggle("if-hidden", !hit);
+        total++; if (hit) { shown++; inTab++; }
+      });
+      // a heading with nothing under it goes too
+      tabPanel.querySelectorAll("h4").forEach(heading => {
+        let next = heading.nextElementSibling, any = false;
+        while (next && next.tagName !== "H4" && next.tagName !== "H3") { if (next.classList.contains("ifdoc-row") && !next.classList.contains("if-hidden")) any = true; next = next.nextElementSibling; }
+        heading.classList.toggle("if-hidden", words.length > 0 && !any);
+      });
+      const tab = document.querySelector(`.ifdoc-tab[data-tab="${tabPanel.id.replace("panel-", "")}"]`);
+      if (tab) { tab.style.opacity = words.length && !inTab ? ".4" : ""; tab.title = words.length ? `${inTab} found here` : ""; }
+    });
+    eid("if-count").textContent = words.length ? (shown ? `${shown} of ${total} found` : `nothing found among ${total}`) : `${total} entries`;
+    document.querySelectorAll(".ifdoc-panel").forEach(panel => panel.classList.toggle("if-hidden", words.length > 0 && !panel.querySelector(".ifdoc-row:not(.if-hidden)")));
+    if (words.length && activePanel() && !activePanel().querySelector(".ifdoc-row:not(.if-hidden)")) {
+      const first = [...document.querySelectorAll(".ifdoc-tab-panel")].find(p => p.querySelector(".ifdoc-row:not(.if-hidden)"));
+      if (first) document.querySelector(`.ifdoc-tab[data-tab="${first.id.replace("panel-", "")}"]`)?.click();
+    }
+  }
+  eid("if-search").addEventListener("input", applySearch);
+  applySearch();
+  eid("if-read-all").addEventListener("click", async () => {
+    const all = eid("if-read-all");
+    const buttons = [...activePanel().querySelectorAll(".ifdoc-row:not(.if-hidden) button")].filter(b => b.textContent.trim() === "Read");
+    all.disabled = true;
+    for (const [i, button] of buttons.entries()) {
+      all.textContent = `Reading ${i + 1} of ${buttons.length}…`;
+      button.click();
+      await new Promise(resolve => setTimeout(resolve, 230));       // one after the other: a bus answers one request at a time
+    }
+    all.textContent = "Read all on this tab"; all.disabled = false;
+  });
+  eid("if-clear").addEventListener("click", () => document.querySelectorAll(".ifdoc-result").forEach(el => { if (!/^udp_/.test(el.id)) { el.textContent = ""; el.classList.remove("is-error"); } }));
+  eid("if-log-toggle").addEventListener("click", (event) => { const log = eid("if-log"); log.hidden = !log.hidden; event.currentTarget.setAttribute("aria-expanded", String(!log.hidden)); });
+  eid("if-log-empty").addEventListener("click", () => { LOG.length = 0; eid("if-log-list").innerHTML = ""; eid("if-log-count").textContent = ""; });
+  eid("if-log-copy").addEventListener("click", () => navigator.clipboard?.writeText(LOG.map(e => `${e.time.toISOString()}\t${e.params ? "WRITE" : "READ"}\t${e.endpoint}\t${e.params ? JSON.stringify(e.params) : ""}\t${e.error || JSON.stringify(e.data)}`).join("\n")));
+
   // ── Demo mode toggle ──────────────────────────────────────
   demoToggle.addEventListener("change", () => {
     const dot = eid("conn-dot");
@@ -685,7 +798,7 @@
     if (demoToggle.checked) {
       dot.className = "status-dot demo"; txt.textContent = "Demo mode";
     } else {
-      dot.className = "status-dot ok"; txt.textContent = "Live";
+      dot.className = "status-dot ok"; txt.textContent = "Live: requests go to the device";
     }
   });
 

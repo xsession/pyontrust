@@ -72,7 +72,7 @@
     #stats-table th:hover{color:var(--accent);}
     #stats-table td{padding:3px 6px;border-bottom:1px solid var(--bg3);}
     #stats-table tr:hover td{background:var(--bg3);}
-    #stats-table tr.selected td{background:rgba(137,180,250,.15);}
+    #stats-table tr.selected td{background:color-mix(in srgb, var(--accent) 15%, transparent);}
     .period-bar{display:inline-block;height:8px;background:var(--can-teal);border-radius:2px;vertical-align:middle;}
     .jitter-warn{color:var(--can-yellow);}
     .jitter-bad{color:var(--can-red);}
@@ -147,7 +147,9 @@
     ::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px;}
 
     #can-workspace{flex:1;min-height:0;display:flex;overflow:hidden;}
-    #toolbar,#tab-bar,#statusbar{max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;}
+    #tab-bar,#statusbar{max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;}
+    #toolbar{max-width:100%;flex-wrap:wrap;row-gap:6px;}
+    .toolbar-group{flex-wrap:wrap;}
     #toolbar>* ,#tab-bar>* ,#statusbar>*{flex-shrink:0;}
     #toolbar .title{margin-top:0;margin-bottom:0;white-space:nowrap;}
     .toolbar-group{display:flex;align-items:center;gap:6px;min-width:0;}
@@ -191,6 +193,8 @@
     }
   </style>
   <link rel="stylesheet" href="/static/shell/ui-foundation.css">
+  <link rel="stylesheet" href="/static/shell/host-theme.css">
+  <script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
 
