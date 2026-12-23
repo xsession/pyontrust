@@ -1,0 +1,43 @@
+{
+  "page": "can",
+  "about": "Captures, sends, filters, decodes and exports CAN bus traffic, with CANopen tools and help for reverse-engineering unknown messages.",
+  "tabs": {
+    "traffic": "Watch the captured frames as they arrive, with CANopen decoding. Start here to see whether the bus is alive.",
+    "stats": "One row per CAN ID with count, period, jitter, rate and which bytes change. Use it to find what is on the bus.",
+    "canopen": "CANopen view: decoded messages, node states and NMT control, SDO read and write, object dictionary, and a simulated node.",
+    "re": "Analyse one unknown ID: static, counter and CRC bytes, bit activity and guessed signals, then generate a DBC stub.",
+    "send": "Send a frame once or repeatedly, and keep frames you use often.",
+    "export": "Download the captured traffic as an ASC, CSV or BLF log, or as a DBC stub generated from it."
+  },
+  "sections": {
+    "Simulation": "Starts simulated CANopen nodes on a virtual bus so the CANopen tools can be tried without hardware.",
+    "SDO": "Reads or writes one object dictionary entry of a node.",
+    "Object Dictionary": "The entries of the node's object dictionary; import an EDS file to name them or export the current one.",
+    "Message Summary": "Overview of the analysed ID.",
+    "Byte Analysis": "Per byte: the range of values seen and whether it looks static, changing, a counter or a CRC.",
+    "Bit Transition Heatmap": "How often each bit of the message changed; busy bits mark where signals live.",
+    "Heuristic Signals": "Groups of neighbouring bits that change together and are guessed to be one signal.",
+    "DBC Output": "The DBC stub generated from the observed traffic.",
+    "Send CAN Frame": "The frame to transmit and how many times to repeat it.",
+    "Saved Frames": "Frames stored in the browser for sending again later."
+  },
+  "fields": {
+    "sel-interface": { "help": "The CAN adapter driver. Auto-detect picks PEAK, then SocketCAN, then a virtual bus; Virtual needs no hardware.", "advanced": false },
+    "inp-channel": { "help": "Adapter channel name, for example can0 or PCAN_USBBUS1. Filled in when you pick an interface; leave empty to auto-detect.", "advanced": false },
+    "sel-bitrate": { "help": "Bus speed. It must match the other nodes on the bus, otherwise no frames are received and the bus sees errors.", "advanced": false },
+    "chk-fd": { "help": "Opens the bus in CAN FD mode. Takes effect with the SocketCAN interface only; leave off on a classic CAN bus.", "advanced": false },
+    "inp-filter": { "help": "Comma-separated IDs to keep; frames with other IDs are dropped at capture. Prefix hex with 0x. Clear to accept all.", "advanced": false },
+    "co-sim-nodes": { "help": "Node IDs of the simulated CANopen nodes, separated by commas or spaces. Each one sends heartbeats and answers SDO.", "advanced": false },
+    "sdo-node": { "help": "ID of the CANopen node the SDO request is sent to.", "advanced": false },
+    "sdo-index": { "help": "Index of the object dictionary entry to read or write. Prefix hex with 0x; pick one from the Object Dictionary below.", "advanced": false },
+    "sdo-sub": { "help": "Sub-index of the entry. Use 0 for simple entries; higher numbers select an element of an array or record.", "advanced": false },
+    "sdo-value": { "help": "Integer written by Write; ignored by Read. Decimal, or hex with a 0x prefix.", "advanced": false },
+    "re-id-select": { "help": "The captured CAN ID to analyse. The list fills from traffic; capture for a while first so there is enough history.", "advanced": false },
+    "dbc-output": { "help": "Read-only text of the generated DBC stub. Copy it from here or download it on the Export tab.", "advanced": false },
+    "send-id": { "help": "Arbitration ID of the frame to send. With a 0x prefix it is read as hex, otherwise as decimal.", "advanced": false },
+    "send-ext": { "help": "Sends the frame with a 29-bit extended ID instead of an 11-bit standard one.", "advanced": false },
+    "send-data": { "help": "Payload as hex bytes; spaces are optional. Leave empty to send a frame without data.", "advanced": false },
+    "send-repeat": { "help": "How many frames Send Repeated transmits before it stops by itself.", "advanced": false },
+    "send-interval": { "help": "Time between frames of Send Repeated. Timed by the browser, so short intervals are not exact.", "advanced": false }
+  }
+}

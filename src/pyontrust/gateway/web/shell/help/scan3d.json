@@ -1,0 +1,59 @@
+{
+  "page": "scan3d",
+  "about": "Computes a disparity map, metric depth and a point cloud from a left and right stereo picture.",
+  "tabs": {},
+  "sections": {
+    "Stereo rig & source": "The camera geometry that turns disparity into metres, and where the stereo pair comes from.",
+    "Results": "The two pictures, the depth map and the disparity map of the last run, with the share of matched pixels."
+  },
+  "fields": {
+    "s-mode": {
+      "help": "Where the stereo pair comes from: a simulated scene with objects at 0.5, 1 and 2 m, or your own left and right pictures.",
+      "advanced": false
+    },
+    "s-fx": {
+      "help": "Horizontal focal length of the camera in pixels, from its calibration. Depth is fx × baseline / disparity, so an error scales every depth.",
+      "advanced": false
+    },
+    "s-fy": {
+      "help": "Vertical focal length in pixels, from the calibration. It only scales the Y coordinate of the 3D points.",
+      "advanced": false
+    },
+    "s-cx": {
+      "help": "X of the principal point (optical centre) in the picture, usually near half the width. It shifts the X of the 3D points.",
+      "advanced": false
+    },
+    "s-cy": {
+      "help": "Y of the principal point (optical centre) in the picture, usually near half the height. It shifts the Y of the 3D points.",
+      "advanced": false
+    },
+    "s-baseline-mm": {
+      "help": "Distance between the optical centres of the two cameras. Measure it on your rig: depth is proportional to it.",
+      "advanced": false
+    },
+    "s-num-disp": {
+      "help": "Search range of the matcher. Must exceed the disparity of the closest object; larger = nearer objects found, but slower. Rounded down to ×16.",
+      "advanced": false
+    },
+    "s-width": {
+      "help": "Width of the simulated pictures. Larger = more points but a slower run. Not used for uploaded pictures.",
+      "advanced": false
+    },
+    "s-height": {
+      "help": "Height of the simulated pictures. Larger = more points but a slower run. Not used for uploaded pictures.",
+      "advanced": false
+    },
+    "s-seed": {
+      "help": "Start value of the random texture of the simulated scene. The same seed gives the same pictures.",
+      "advanced": true
+    },
+    "s-left-file": {
+      "help": "Picture of the left camera. The pair is taken as already rectified: the same point lies on the same row in both.",
+      "advanced": false
+    },
+    "s-right-file": {
+      "help": "Picture of the right camera. It must have the same size as the left one, or the run is refused.",
+      "advanced": false
+    }
+  }
+}

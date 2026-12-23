@@ -1,0 +1,39 @@
+{
+  "page": "flowlab",
+  "about": "Builds a test as blocks and wires on a canvas, runs it, and exchanges it with HIL test profiles and Python scripts.",
+  "tabs": {},
+  "sections": {
+    "Properties": "The settings of the block selected on the canvas.",
+    "Console Output": "Messages of the run, of saving and of importing.",
+    "Import HIL Test Profile": "Which test profile becomes a diagram: a saved one, pasted JSON or a file. A file wins over pasted text.",
+    "Save as HIL Test Profile": "The name under which the diagram is saved as a test profile, with a preview of the JSON.",
+    "Import Test Sequence": "Which diagram replaces the canvas: an uploaded .py or .json file, or a saved diagram.",
+    "FlowLab Component Reference": "What every block does, by category."
+  },
+  "fields": {
+    "palette-search": {
+      "help": "Shows only the blocks of the palette that match the typed text.",
+      "advanced": false
+    },
+    "hil-json-input": {
+      "help": "A test profile as JSON text, turned into blocks on import. Used when no file is chosen; it goes before a profile picked in the list.",
+      "advanced": false
+    },
+    "hil-file-input": {
+      "help": "A test profile file to turn into blocks. It goes before pasted JSON and before a profile picked in the list.",
+      "advanced": false
+    },
+    "hil-save-name": {
+      "help": "Name of the profile file in data/profiles, without .json. The profile has no limits, so add them later for a verdict.",
+      "advanced": false
+    },
+    "import-file-input": {
+      "help": "A Python script exported from FlowLab, or a diagram JSON, to load onto the canvas. It goes before a diagram picked in the list.",
+      "advanced": false
+    },
+    "tutorial-search": {
+      "help": "Shows only the components of the reference that match the typed text.",
+      "advanced": false
+    }
+  }
+}

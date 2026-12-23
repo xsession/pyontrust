@@ -1,0 +1,121 @@
+{
+  "page": "ifdoc",
+  "about": "A control panel that reads and writes the registers and commands of a device's CANopen, UART, RS-485, TCP/UDP, I²C and SPI interfaces.",
+  "tabs": {
+    "canopen": "Read and write the device's CANopen object dictionary entries over SDO: identity, node settings, LEDs, button and status.",
+    "uart": "Send the commands of the UART debug interface: version, status, reset, LEDs, GPIO, ADC and PWM.",
+    "rs485": "Read and write the Modbus registers of the device on RS-485: holding registers, input registers and discrete inputs.",
+    "tcpudp": "Send the TCP control commands of the device and see its UDP telemetry messages.",
+    "i2c": "Read and write the registers of the chips on the I²C sensor bus: temperature sensor, EEPROM, GPIO expander, power monitor.",
+    "spi": "Use the chips on the SPI bus: write the DAC, read the ADC and its registers, read or erase the NOR flash."
+  },
+  "sections": {
+    "Locator Base CANopen MCU Interface": "The object dictionary entries of the device, each with its index and subindex, read and written over SDO.",
+    "info": "Identity of the device: its name and its hardware and firmware versions.",
+    "store_parameters": "Saving the parameters of the device so that they survive a restart.",
+    "config": "The CANopen node number of the device and how often it sends its heartbeat.",
+    "digital_outputs": "The LEDs of the device as a bit mask.",
+    "digital_inputs": "The state of the buttons of the device, one bit each.",
+    "status": "The status word of the device: bus and temperature state and the error count.",
+    "Locator Base UART Debug Interface": "The commands of the debug serial port, each with its command code.",
+    "Commands": "One row per command: fill in its parameters, if it has any, and press Send.",
+    "Locator Base RS-485 Modbus Interface": "The Modbus registers of the device, by address. The slave ID is shown above the tables.",
+    "Holding Registers": "Registers that hold settings and status; those marked write can be changed.",
+    "Input Registers": "Measured values that can only be read: temperature, supply voltage, ADC channels, uptime.",
+    "Discrete Inputs": "Single read-only bits: a digital input, the CAN bus state, the temperature warning.",
+    "Locator Base TCP/UDP Control Interface": "Commands sent over TCP and the telemetry the device sends by itself over UDP.",
+    "TCP Commands (port 5200)": "Request and answer commands: connectivity check, device identification, status, LED control, start of a measurement.",
+    "UDP Telemetry (port 5201)": "The messages the device sends without being asked, with how often each comes.",
+    "Locator Base I²C Sensor Bus Interface": "The chips on the I²C bus, each under its bus address, with their registers.",
+    "TMP117 — 0x48 (TI TMP117)": "Temperature sensor: the temperature result, its configuration register and its device ID.",
+    "AT24C02 EEPROM — 0x50": "The small EEPROM: read or write the bytes of page 0.",
+    "PCF8574 GPIO — 0x20": "The 8-bit port expander: read the pins or set them as one byte.",
+    "INA219 Power Mon — 0x40": "Power monitor: its configuration register and the measured shunt voltage, bus voltage, power and current.",
+    "Locator Base SPI Device Bus Interface": "The chips on the SPI bus, each with its chip-select pin.",
+    "MCP4921 DAC — CS: PA8": "The 12-bit DAC: write a code to set its output.",
+    "ADS8681 ADC — CS: PA3": "The ADC: read the latest conversion, and read or write its control registers.",
+    "W25Q128JV NOR Flash — CS: PA24": "The flash memory: read its ID and status, read data, or erase the whole chip."
+  },
+  "fields": {
+    "demo-mode": {
+      "help": "On: answers are example values made in the browser and nothing is sent. Off: requests go to the server, which answers only with a driver connected.",
+      "advanced": false
+    },
+    "if-search": {
+      "help": "Shows only the rows whose name, address or group contains every word typed, on all tabs. Tabs without a match are dimmed.",
+      "advanced": false
+    },
+    "locatorbase_hw_version_v": {
+      "help": "The value that Write sends to object 0x1009:00 (hw_version). Read shows what is there now.",
+      "advanced": false
+    },
+    "locatorbase_save_all_v": {
+      "help": "The value that Write sends to object 0x1010:01. Writing 0x65766173 saves all parameters in the device.",
+      "advanced": false
+    },
+    "locatorbase_node_id_v": {
+      "help": "The value that Write sends to object 0x2100:01, the CANopen node number of the device. Read shows what is there now.",
+      "advanced": false
+    },
+    "locatorbase_heartbeat_ms_v": {
+      "help": "The value that Write sends to object 0x2100:02, the time between two heartbeats. Read shows what is there now.",
+      "advanced": false
+    },
+    "locatorbase_led_control_v": {
+      "help": "The value that Write sends to object 0x6200:01. It is a bit mask: one bit per LED, 1 is on.",
+      "advanced": false
+    },
+    "mb_h_led_control_v": {
+      "help": "The value that Write puts into holding register 0x0001. It is a bit mask: one bit per LED, 1 is on.",
+      "advanced": false
+    },
+    "mb_h_node_id_v": {
+      "help": "The value that Write sends to holding register 0x0010 (node_id). Read shows what is there now.",
+      "advanced": false
+    },
+    "mb_h_baud_v": {
+      "help": "The value that Write sends to holding register 0x0011 (baud_rate). Read shows what is there now.",
+      "advanced": false
+    },
+    "i2c_tmp_cfg_v": {
+      "help": "The value that Write sends to the configuration register (0x01) of the TMP117. Read shows what is there now.",
+      "advanced": false
+    },
+    "i2c_ee_p0_v": {
+      "help": "The bytes, in hexadecimal, that Write stores in page 0 of the EEPROM.",
+      "advanced": false
+    },
+    "i2c_gpio_v": {
+      "help": "The byte that Write puts on the port of the PCF8574: one bit per pin.",
+      "advanced": false
+    },
+    "i2c_ina_cfg_v": {
+      "help": "The value that Write sends to the configuration register (0x00) of the INA219. Read shows what is there now.",
+      "advanced": false
+    },
+    "spi_dac_v": {
+      "help": "The 12-bit code that Write DAC sends to the MCP4921.",
+      "advanced": false
+    },
+    "spi_adc_rst_v": {
+      "help": "The value that Write sends to register 0x04 (rst_pwrctl) of the ADS8681. Read shows what is there now.",
+      "advanced": false
+    },
+    "spi_adc_sdo_v": {
+      "help": "The value that Write sends to register 0x08 (sdo_ctl) of the ADS8681. Read shows what is there now.",
+      "advanced": false
+    },
+    "spi_adc_rng_v": {
+      "help": "The value that Write sends to register 0x14 (range_sel) of the ADS8681, which selects its input range. Read shows what is there now.",
+      "advanced": false
+    },
+    "spi_flash_rd_a": {
+      "help": "The address in the flash, in hexadecimal, where read_data begins.",
+      "advanced": false
+    },
+    "spi_flash_rd_n": {
+      "help": "How many bytes read_data returns from that address on.",
+      "advanced": false
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "page": "artifacts",
+  "about": "Lists the result folders of all test runs: search them, look at their files, download or delete them.",
+  "tabs": {},
+  "sections": {},
+  "fields": {
+    "artifact-search": {
+      "help": "Lists only the runs that match the typed text, by test name or run ID. The list follows as you type.",
+      "advanced": false
+    }
+  }
+}

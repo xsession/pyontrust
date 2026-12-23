@@ -1,0 +1,23 @@
+{
+  "page": "diagnostic",
+  "about": "Finds the connected instruments, sensors and phones, tests them and shows their live values.",
+  "tabs": {},
+  "sections": {
+    "Live Data": "Which sensor of the chosen device is read, how often, and whether the values are real or simulated.",
+    "System Information": "The computer and the versions of the key Python packages the gateway runs with."
+  },
+  "fields": {
+    "live-sensor": {
+      "help": "Which sensor of the device is read and plotted. Changing it clears the samples shown so far.",
+      "advanced": false
+    },
+    "live-rate": {
+      "help": "Time between two samples. Faster shows quick changes better; the server never reads faster than every 100 ms.",
+      "advanced": false
+    },
+    "live-mode": {
+      "help": "Phone sensors only: ADB reads the real phone, Simulated makes values up, Auto takes ADB when it is available and simulates otherwise.",
+      "advanced": false
+    }
+  }
+}

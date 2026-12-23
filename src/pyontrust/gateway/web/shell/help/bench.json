@@ -1,0 +1,15 @@
+{
+  "page": "bench",
+  "about": "Loads a bench file, connects its instruments and shows their state and the installed instrument types.",
+  "tabs": {},
+  "sections": {
+    "Instrument status": "Every instrument of the loaded bench: connected, error with its reason, disabled, or not yet opened.",
+    "Available instrument types": "The instrument drivers that are installed and can be used in a bench file."
+  },
+  "fields": {
+    "bench-path": {
+      "help": "The bench file that Load reads and Save writes: pick one from the list, or type the path of a .json file in the data folder.",
+      "advanced": false
+    }
+  }
+}

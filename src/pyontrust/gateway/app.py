@@ -234,6 +234,30 @@ def create_app(
     from pyontrust.gateway.middleware import register_middleware
     register_middleware(app)
 
+    # ── The guide layer on every page ─────────────────────────────
+    # What each tab and setting is for, ranges, changed-from-default marks, the settings finder and the command
+    # palette live in one script (web/shell/ui-guide.js). It is added here, so that no page has to name it and a new
+    # page has it from the start. PYONTRUST_GUIDE=0 leaves the pages as they are.
+    if os.environ.get("PYONTRUST_GUIDE", "1").strip().lower() not in {"0", "false", "no", "off"}:
+        guide = (b'<link rel="stylesheet" href="/static/shell/ui-guide.css">'
+                 b'<script defer src="/static/shell/ui-guide.js"></script>')
+
+        from flask import request
+
+        @app.after_request
+        def _add_guide(response):  # type: ignore[no-untyped-def]
+            if response.status_code != 200 or response.mimetype != "text/html" or request.path.startswith("/static/"):
+                return response
+            response.direct_passthrough = False
+            body = response.get_data()
+            at = body.find(b"</head>")
+            if at < 0 or b"ui-guide.js" in body:
+                return response
+            response.set_data(body[:at] + guide + body[at:])
+            response.headers.pop("ETag", None)            # the file's tag no longer names what is sent
+            response.headers.pop("Last-Modified", None)
+            return response
+
     # ── Health-check endpoint ───────────────────────────────────────
     @app.route("/api/health")
     def health():

@@ -1,0 +1,68 @@
+{
+  "page": "waveforms",
+  "about": "Oscilloscope, spectrum analyser and signal generator for Digilent WaveForms hardware such as the Analog Discovery.",
+  "tabs": {},
+  "sections": {
+    "Oscilloscope": "How a capture is taken: sampling, length, input ranges, which channels, and where the picture starts.",
+    "Spectrum Analyzer": "Takes a new capture of one channel and shows which frequencies are in it, with the strongest peaks listed.",
+    "Signal Generator": "The signal put out on output channel 1. Only shown when the device has analog outputs."
+  },
+  "fields": {
+    "device-select": {
+      "help": "The WaveForms device that is measured and that generates. Changing it stops a running capture.",
+      "advanced": false
+    },
+    "rate-hz": {
+      "help": "Samples taken per second, for the scope and the spectrum. The spectrum reaches up to half of it; higher shows faster detail but more samples.",
+      "advanced": false
+    },
+    "record-s": {
+      "help": "How long one capture lasts. Longer shows more periods and gives finer frequency steps in the spectrum, but each capture takes longer.",
+      "advanced": false
+    },
+    "ch0-range": {
+      "help": "Input range of channel 1. Empty leaves the range to the device.",
+      "advanced": false
+    },
+    "ch1-range": {
+      "help": "Input range of channel 2. Empty leaves the range to the device.",
+      "advanced": false
+    },
+    "trig-mode": {
+      "help": "Where the picture begins. With an edge it starts where that channel crosses the level, so a repeating signal stands still; half the record is shown.",
+      "advanced": false
+    },
+    "trig-level": {
+      "help": "The voltage the chosen edge has to cross. Set it inside the signal's swing; if no edge is found the picture runs free.",
+      "advanced": false
+    },
+    "ch0-on": {
+      "help": "Measures and draws channel 1. Off: the channel is not captured and its measurements are greyed.",
+      "advanced": false
+    },
+    "ch1-on": {
+      "help": "Measures and draws channel 2. Off: the channel is not captured and its measurements are greyed.",
+      "advanced": false
+    },
+    "spec-db": {
+      "help": "Draws the spectrum in decibels relative to 1 V, so small components beside a large one become visible. Off: a linear voltage scale.",
+      "advanced": false
+    },
+    "gen-func": {
+      "help": "The shape of the generated signal. DC gives a constant voltage, noise a random signal.",
+      "advanced": false
+    },
+    "gen-freq": {
+      "help": "How many periods of the waveform the generator puts out per second.",
+      "advanced": false
+    },
+    "gen-amp": {
+      "help": "Peak value of the generated signal around its offset. 1.41 V peak is a sine of 1 V RMS.",
+      "advanced": false
+    },
+    "gen-offset": {
+      "help": "A constant voltage added to the generated signal, which shifts it up or down.",
+      "advanced": false
+    }
+  }
+}

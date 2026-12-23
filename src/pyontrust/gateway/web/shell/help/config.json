@@ -1,0 +1,26 @@
+{
+  "page": "config",
+  "about": "Edits the test profiles, bench files and limit sets in data/profiles, data/benches and data/limits.",
+  "tabs": {
+    "profiles": "Test profiles: the instruments, steps and actions a HIL run executes. Edit here before starting a run.",
+    "benches": "Bench files: the instruments of your bench with their settings and calibration, as Lab Bench loads them.",
+    "limits": "Limit sets: the minimum and maximum per step and metric that decide PASS or FAIL.",
+    "visual": "Edit the file as forms, lists and a timeline; it changes the same file as the JSON view.",
+    "json": "Edit the text exactly as it is saved; use it for what the visual editor does not show."
+  },
+  "sections": {},
+  "fields": {
+    "config-search": {
+      "help": "Shows only the files of the chosen category whose name contains the typed text.",
+      "advanced": false
+    },
+    "config-name": {
+      "help": "Name under which the file is saved, without .json. It can be set for a new or duplicated file only; an existing name is refused.",
+      "advanced": false
+    },
+    "json-editor": {
+      "help": "The content of the file as JSON; it must be one valid object. Ctrl+S saves, Tab inserts two spaces.",
+      "advanced": false
+    }
+  }
+}

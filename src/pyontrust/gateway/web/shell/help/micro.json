@@ -1,0 +1,40 @@
+{
+  "page": "micro",
+  "about": "Makes one sharp picture and a metric height map from a series of pictures taken at different focus heights.",
+  "tabs": {},
+  "sections": {
+    "Capture & stacking parameters": "How many focus frames are stacked and how frame number and pixels turn into micrometres.",
+    "Results": "The stacked picture, the height map and the height statistics of the last run.",
+    "Exports": "The files the last run wrote: a JSON report, the height map as PNG and the surface as STL."
+  },
+  "fields": {
+    "p-nframes": {
+      "help": "Number of pictures in the focus series. More = finer height steps and a slower run.",
+      "advanced": false
+    },
+    "p-step-um": {
+      "help": "Height the focus moves between two frames. Height = Z₀ + frame number × step, so it sets the scale of the height map.",
+      "advanced": false
+    },
+    "p-z0-um": {
+      "help": "Height given to the first frame. It shifts all heights by the same amount; leave 0 for heights relative to the first frame.",
+      "advanced": false
+    },
+    "p-px-um": {
+      "help": "Size of one pixel on the object. It scales X and Y of the exported STL surface; take it from the magnification.",
+      "advanced": false
+    },
+    "p-width": {
+      "help": "Width of the synthetic scene. Larger = more detail but a slower run.",
+      "advanced": false
+    },
+    "p-height": {
+      "help": "Height of the synthetic scene. Larger = more detail but a slower run.",
+      "advanced": false
+    },
+    "p-seed": {
+      "help": "Start value of the random synthetic scene. The same seed gives the same frames.",
+      "advanced": true
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "page": "spec",
+  "about": "Turns a slit image of a spectrum into a wavelength-calibrated spectrum and finds its emission lines.",
+  "tabs": {},
+  "sections": {
+    "Source & processing parameters": "Where the slit image comes from, which wavelengths it spans and how the spectrum is smoothed.",
+    "Spectrum": "The intensity over wavelength of the last run, with the found lines marked; it can be saved as CSV.",
+    "Detected lines": "Each found line beside the nearest known line of the chosen lamp, and whether it is close enough to be it."
+  },
+  "fields": {
+    "sp-source": {
+      "help": "Where the slit image comes from: a simulated lamp needs no hardware; a file is your own photo of the spectrum a grating throws.",
+      "advanced": false
+    },
+    "sp-file": {
+      "help": "The photo of the spectrum. Its columns are read as wavelengths, left edge = λ min, right edge = λ max.",
+      "advanced": false
+    },
+    "sp-lamp": {
+      "help": "Simulated: the lamp that shines. Slit image: the lamp whose known lines the found lines are compared with.",
+      "advanced": false
+    },
+    "sp-nm-min": {
+      "help": "Wavelength of the left edge of the image. The simulated lamp always spans 380 to 750 nm, so change it only for your own image.",
+      "advanced": false
+    },
+    "sp-nm-max": {
+      "help": "Wavelength of the right edge of the image; must be larger than λ min. Together they are the linear calibration of the image.",
+      "advanced": false
+    },
+    "sp-bins": {
+      "help": "Number of points of the resulting spectrum. More = finer wavelength steps, but a line is only matched within two bins.",
+      "advanced": true
+    },
+    "sp-kfilter": {
+      "help": "Strength of the smoothing along the spectrum. Smaller = smoother curve but wider, lower peaks; 1 = no smoothing.",
+      "advanced": true
+    },
+    "sp-avg-n": {
+      "help": "Number of frames the pipeline averages. One image is processed per run, so here it does not change the result.",
+      "advanced": true
+    },
+    "sp-seed": {
+      "help": "Start value of the random line heights, widths and noise of the simulated lamp. The same seed gives the same image.",
+      "advanced": true
+    }
+  }
+}

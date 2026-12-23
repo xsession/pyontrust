@@ -1,0 +1,85 @@
+{
+  "page": "sdr",
+  "about": "Receives with a HackRF One: live spectrum and waterfall, wide sweeps, IQ recordings and FM / AM reception to a WAV file.",
+  "tabs": {
+    "peaks-page": "The strongest signals of the live spectrum; 'station' puts the station marker on one of them for listening.",
+    "sweep-page": "Measure the power over a band much wider than the live view to find where signals are; 'tune' moves the receiver to a peak.",
+    "rec-page": "The IQ recordings and WAV files written so far, newest first, with the folder they are in."
+  },
+  "sections": {
+    "Receiver": "Where and how the radio receives: source, frequency, bandwidth, gains, and how the spectrum is computed.",
+    "Listen": "Demodulates a few seconds at the station marker to a WAV file and plays it.",
+    "Record IQ": "Writes the raw samples to a file, with a JSON file beside it that holds the rate and the frequency.",
+    "Spectrum": "The live spectrum with its peak hold (yellow), the waterfall under it, and the levels measured. Click to set the station marker."
+  },
+  "fields": {
+    "source": {
+      "help": "HackRF One receives from the radio. Simulated band needs no radio: a made-up FM station, two carriers and noise, marked as simulated everywhere.",
+      "advanced": false
+    },
+    "freq": {
+      "help": "The frequency in the middle of the live spectrum. Recordings and reception are taken around it.",
+      "advanced": false
+    },
+    "rate": {
+      "help": "Samples per second, which is also the width of the spectrum shown. Higher sees more of the band but gives wider bins and larger recordings.",
+      "advanced": false
+    },
+    "fft": {
+      "help": "Points per spectrum. Larger gives narrower bins, so close signals separate and the noise floor drops, but each spectrum needs more samples.",
+      "advanced": true
+    },
+    "lna": {
+      "help": "Gain of the IF amplifier (LNA), in steps of 8 dB. Raise it for weak signals; lower it when Clipped samples rises above 0 %.",
+      "advanced": false
+    },
+    "vga": {
+      "help": "Gain of the baseband amplifier, in steps of 2 dB. Raise it until signals stand clear of the noise; lower it when samples clip.",
+      "advanced": false
+    },
+    "avg": {
+      "help": "How much of the previous spectrum is kept in each new one. Higher = smoother noise but slower reaction to change; 0 shows each spectrum as measured.",
+      "advanced": true
+    },
+    "amp": {
+      "help": "Switches on the extra amplifier at the antenna input for weak signals. Leave it off near a transmitter: strong signals overload it.",
+      "advanced": false
+    },
+    "mode": {
+      "help": "How the station is turned into audio: Broadcast FM for radio stations, Narrow FM for voice radios, AM for amplitude-modulated signals.",
+      "advanced": false
+    },
+    "listen-s": {
+      "help": "How long is received and demodulated before the audio plays.",
+      "advanced": false
+    },
+    "offset": {
+      "help": "Where the station is, relative to the centre frequency. A click into the spectrum or 'station' beside a peak sets it.",
+      "advanced": false
+    },
+    "rec-s": {
+      "help": "How long is recorded. The file grows with the duration times the sample rate.",
+      "advanced": false
+    },
+    "rec-fmt": {
+      "help": "The sample format of the IQ file: cs8 is what the HackRF delivers and the smallest, cf32 is what GNU Radio reads, cu8 what RTL-SDR tools read.",
+      "advanced": false
+    },
+    "sw-start": {
+      "help": "The lower end of the band that the sweep measures.",
+      "advanced": false
+    },
+    "sw-stop": {
+      "help": "The upper end of the band that the sweep measures.",
+      "advanced": false
+    },
+    "sw-bin": {
+      "help": "The width of one point of the sweep. Narrower separates close signals but gives more points and a slower sweep.",
+      "advanced": false
+    },
+    "sw-n": {
+      "help": "How many sweeps are averaged into the result. More = smoother noise but a longer wait.",
+      "advanced": true
+    }
+  }
+}

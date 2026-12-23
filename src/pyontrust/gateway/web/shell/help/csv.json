@@ -1,0 +1,182 @@
+{
+  "page": "csv",
+  "about": "Opens recorded CSV files or a live sensor feed, plots and compares the signals, measures them and exports the results.",
+  "tabs": {},
+  "sections": {
+    "Files": "Browse the folders of this computer for a signal file to load.",
+    "Folders": "The folders inside the one shown; a click opens it.",
+    "Signals": "The numeric columns of the loaded file: tick the ones the chosen plot shows.",
+    "Selections": "The stretches or value ranges marked by dragging over a plot. Every plot shows them; the marked one is compared with the whole file.",
+    "Plots": "One card per plot. The chosen one is drawn below and the settings on the right belong to it.",
+    "Measurements": "The numbers that the chosen kind of plot computed from its signals.",
+    "Settings of this plot": "What the chosen plot shows: its kind, its title, the part of the axes, and the options of its kind.",
+    "Quick Actions": "Shortcuts to choose a file or a folder, add a plot and export all plots.",
+    "Session Info": "The file that is loaded, its size in rows and columns, and the folder it came from.",
+    "Auto Refresh": "The loaded file is checked for changes every 15 seconds and read again when it changed.",
+    "Options of this kind of plot": "The settings that only the chosen kind of plot has.",
+    "Histogram / Spectrum": "How finely a histogram counts values, and what a spectrum takes as the signal's baseline.",
+    "Range checks does the signal stay within limits?": "Limit lines drawn over the signal: a band around a target, and a limit for its total change.",
+    "Range checks": "Limit lines drawn over the signal: a band around a target, and a limit for its total change.",
+    "Absolute": "A band around a target value, for the kind of plot 'Absolute check'. Its width can differ inside and outside a range of samples.",
+    "Relative": "A limit for the peak-to-peak change of the signal, for the kind of plot 'Relative change'.",
+    "Custom code Python that changes the signals before they are drawn": "A Python function that changes the signals before they are drawn, for the kind of plot 'Custom code'.",
+    "Custom code": "A Python function that changes the signals before they are drawn, for the kind of plot 'Custom code'.",
+    "Detector map": "Shows one number per signal as a grid of cells: the size of the grid and which signal is which cell.",
+    "Overlays another file drawn over this plot": "Other files drawn over this plot for comparison; each can be switched off and shifted along X and Y.",
+    "Overlays": "Other files drawn over this plot for comparison; each can be switched off and shifted along X and Y."
+  },
+  "fields": {
+    "file-path-input": {
+      "help": "The path of the signal file that Load file opens. A click on a file in the Files list fills it in.",
+      "advanced": false
+    },
+    "folder-path-input": {
+      "help": "A folder of recordings. Load newest opens the newest signal file in it.",
+      "advanced": false
+    },
+    "live-hwtype": {
+      "help": "The device that Start live reads from. Nothing is read until Start live is pressed.",
+      "advanced": false
+    },
+    "live-sensor": {
+      "help": "The sensor that is read. Each number it reports becomes a signal, with the time since the start in column t.",
+      "advanced": false
+    },
+    "live-rate": {
+      "help": "The time between two readings. Shorter follows fast changes but fills the 20 000 rows that are kept sooner.",
+      "advanced": false
+    },
+    "roots-select": {
+      "help": "The drive or filesystem root that Open shows in the file browser.",
+      "advanced": false
+    },
+    "browser-path-input": {
+      "help": "The folder the file browser shows. Type a path and press Go to jump there.",
+      "advanced": false
+    },
+    "signal-filter-input": {
+      "help": "Shows only the signals whose name contains the text. Add shown and Remove shown then act on those.",
+      "advanced": false
+    },
+    "brush-mode": {
+      "help": "What the next drag over a plot does to the marked selection: make a new one, redraw it, add to it, take out of it, or keep only that part.",
+      "advanced": false
+    },
+    "export-data-format": {
+      "help": "The file type that Export data and the export of a selection write.",
+      "advanced": false
+    },
+    "title-input": {
+      "help": "The name of this plot, shown on its card and above its picture.",
+      "advanced": false
+    },
+    "mode-select": {
+      "help": "What the plot shows and measures. Each kind says in a line what it is for and brings its own options below.",
+      "advanced": false
+    },
+    "x-min-input": {
+      "help": "Left end of the stretch of the X axis that is shown and analysed. Empty = from the start of the file.",
+      "advanced": false
+    },
+    "x-max-input": {
+      "help": "Right end of the stretch of the X axis that is shown and analysed. Empty = to the end of the file.",
+      "advanced": false
+    },
+    "y-min-input": {
+      "help": "Lower end of the Y axis. Empty = chosen automatically.",
+      "advanced": false
+    },
+    "y-max-input": {
+      "help": "Upper end of the Y axis. Empty = chosen automatically.",
+      "advanced": false
+    },
+    "x-align-select": {
+      "help": "The same in all keeps the X values of each file as they are. Each its own starts every file at zero, to compare recordings made at different times.",
+      "advanced": false
+    },
+    "show-triggers-input": {
+      "help": "Draws the trigger markers of this plot over its picture.",
+      "advanced": false
+    },
+    "histogram-bins-input": {
+      "help": "How many bars the value range is split into. More shows finer structure but needs more samples per bar to stay smooth.",
+      "advanced": true
+    },
+    "spectrum-cutoff-input": {
+      "help": "Samples at or below this value are averaged as the baseline that is subtracted before the spectrum. Empty = the mean of the whole signal.",
+      "advanced": true
+    },
+    "abs-enabled-input": {
+      "help": "Draws the minimum and maximum limit lines over the signal in an Absolute check.",
+      "advanced": false
+    },
+    "abs-target-input": {
+      "help": "The value the signal should stay near. The limit lines lie half the limit below and above it.",
+      "advanced": false
+    },
+    "abs-limit-in-input": {
+      "help": "The width of the allowed band for the samples between Start idx and End idx.",
+      "advanced": false
+    },
+    "abs-limit-out-input": {
+      "help": "The width of the allowed band for the samples outside Start idx … End idx.",
+      "advanced": false
+    },
+    "abs-start-input": {
+      "help": "First sample, counted from 1, of the range where Limit in applies.",
+      "advanced": false
+    },
+    "abs-end-input": {
+      "help": "Last sample, counted from 1, of the range where Limit in applies.",
+      "advanced": false
+    },
+    "rel-enabled-input": {
+      "help": "Draws the limit line over the peak-to-peak change of the signal in a Relative change plot.",
+      "advanced": false
+    },
+    "rel-limit-in-input": {
+      "help": "The largest allowed peak-to-peak change for the samples between Start idx and End idx.",
+      "advanced": false
+    },
+    "rel-limit-out-input": {
+      "help": "The largest allowed peak-to-peak change for the samples outside Start idx … End idx.",
+      "advanced": false
+    },
+    "rel-start-input": {
+      "help": "First sample, counted from 1, of the range where Limit in applies.",
+      "advanced": false
+    },
+    "rel-end-input": {
+      "help": "Last sample, counted from 1, of the range where Limit in applies.",
+      "advanced": false
+    },
+    "custom-code-input": {
+      "help": "A Python function transform(x, signals, df) that returns the signals to draw, by name. The plot shows what it returns.",
+      "advanced": false
+    },
+    "detector-rows-input": {
+      "help": "How many rows of cells the detector grid has.",
+      "advanced": false
+    },
+    "detector-cols-input": {
+      "help": "How many columns of cells the detector grid has.",
+      "advanced": false
+    },
+    "detector-mapping-input": {
+      "help": "The order in which signals fill the grid: Row-major (row by row), Column-major, or Serpentine rows (every second row reversed).",
+      "advanced": false
+    },
+    "detector-reducer-input": {
+      "help": "How each signal becomes the one number of its cell: Mean, Max, RMS, Sum or Last sample.",
+      "advanced": false
+    },
+    "detector-map-input": {
+      "help": "The signal names in the order of the cells, separated by spaces, commas or new lines. Empty = the signals picked for the plot.",
+      "advanced": false
+    },
+    "overlay-path-input": {
+      "help": "The path of another CSV file that Add draws over this plot for comparison.",
+      "advanced": false
+    }
+  }
+}

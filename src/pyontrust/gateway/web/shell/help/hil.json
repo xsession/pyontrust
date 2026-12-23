@@ -1,0 +1,18 @@
+{
+  "page": "hil",
+  "about": "Runs a test profile on the hardware and shows its state, steps, events, power trace and PASS or FAIL verdict.",
+  "tabs": {},
+  "sections": {
+    "Power trace": "The measured current over time during the run, with a line where each step begins.",
+    "Event log": "The last markers and CAN messages of the run, newest first.",
+    "RF spectrum": "RF power over frequency, when the run delivers RF samples.",
+    "Test progress": "The steps of the profile and, when the run ends, each measured value against its limit.",
+    "Run history": "The last ten runs with their verdict; a name opens the files of that run in Artifacts."
+  },
+  "fields": {
+    "profile-input": {
+      "help": "The test profile to run: pick one of data/profiles or type a path. A run uses the instruments named in the profile; one runs at a time.",
+      "advanced": false
+    }
+  }
+}
