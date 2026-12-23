@@ -7,6 +7,27 @@ platform for lab benches: power measurement, SDR experiments, AOI machine
 vision, spectroscopy, stereo3D tracking, multi-phone acoustic arrays, and
 thermal imaging — all driven from one Flask gateway with a web UI.
 
+It is for firmware, hardware and test engineers who want the same test to
+run the same way every time: on the desk, in a test rack, or in CI with
+simulated instruments. Licence: MIT.
+
+## Features
+
+- **Test profiles** — JSON files with timed steps and actions (flash, reset,
+  set a supply, take a picture, run a command). The power meter is read
+  while the actions run.
+- **Limits and verdicts** — `PASS`, `WARN`, `FAIL` or `ERROR` for each step
+  and for the whole test; a value that was not measured never passes.
+- **Results as files** — every run writes a report, the verdict, a summary
+  and the complete trace as CSV.
+- **Bench files** — your instruments and their calibration, described once.
+- **Web UI** — HIL Dashboard, Lab Bench, CAN Bus, Waveforms (oscilloscope
+  and generator), Thermal, Microscopy, 3D Scan, Spectroscopy, CSV Plotter,
+  FlowLab (tests from blocks), Artifacts and Configuration.
+- **Simulated instruments** — everything can be tried without hardware, and
+  simulated results are marked as such.
+- **HTTP API and command line** — for scripts and CI.
+
 ## Highlights
 
 - **Zero mandatory core dependencies** — the platform core is pure Python;
@@ -23,6 +44,11 @@ thermal imaging — all driven from one Flask gateway with a web UI.
 | Area | Start here |
 |---|---|
 | Installation & running (incl. Docker) | [Getting Started](getting-started.md) |
+| Your first test, step by step, no hardware | [First steps](first-steps.md) |
+| Every page of the web UI | [User guide](user-guide.md) |
+| Profile, limits and bench file formats, verdicts | [Test profiles and limits](test-profiles.md) |
+| Commands, environment variables, HTTP API | [Reference](reference.md) |
+| Error messages and their fixes | [Troubleshooting](troubleshooting.md) |
 | System design | [Enterprise Architecture](architecture/ENTERPRISE_ARCHITECTURE.md) |
 | Spectroscopy pipeline | [Mobile Spectroscopy](modules/mobile-spectroscopy.md) |
 | Stereo3D phone tracking | [Mobile Stereo3D Tracking](modules/mobile-stereo3d-tracking.md) |
@@ -37,7 +63,7 @@ thermal imaging — all driven from one Flask gateway with a web UI.
 ```
 pyontrust/
 ├── src/pyontrust/        # platform core (gateway, HAL, analysis, instruments)
-├── src/mobile_*/         # mobile sensor modules (stereo3d, acoustics, spectroscopy)
+├── data/                 # sample profiles, limits and bench files
 ├── scripts/              # launchers (.py / .sh / .bat) and build tooling
 ├── docs/                 # MkDocs site source (see mkdocs.yml)
 ├── tests/                # test suites per module

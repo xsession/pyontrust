@@ -24,6 +24,11 @@ strict: false          # warnings (e.g. legacy pages) don't fail the build
 nav:
   - Home: index.md
   - Getting Started: getting-started.md
+  - First Steps: first-steps.md
+  - User Guide: user-guide.md
+  - Test Profiles & Limits: test-profiles.md
+  - Reference: reference.md
+  - Troubleshooting: troubleshooting.md
   - Architecture:
       - Enterprise Architecture: architecture/ENTERPRISE_ARCHITECTURE.md
   - Modules:

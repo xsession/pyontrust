@@ -2,51 +2,58 @@
 
 A flexible, hardware-agnostic **embedded test & measurement system** for automated power profiling, RF testing, flash programming, CAN bus capture, and visual inspection of embedded hardware designs.
 
+## Documentation
+
+The user documentation is in [`docs/`](docs/index.md):
+
+| Page | For |
+|---|---|
+| [Getting Started](docs/getting-started.md) | install and start, also with Docker |
+| [First steps](docs/first-steps.md) | your first test, step by step, without hardware |
+| [User guide](docs/user-guide.md) | every page of the web UI |
+| [Test profiles and limits](docs/test-profiles.md) | the JSON formats, the verdicts, the result files |
+| [Reference](docs/reference.md) | commands, environment variables, HTTP API |
+| [Troubleshooting](docs/troubleshooting.md) | error messages and their fixes |
+
 ## Architecture
 
 ```
-lab_bench/power_test_framework/
-├── core.py              # PowerSample, PowerTrace, PowerTestRunner
-├── profiles.py          # JSON-driven test profiles + instrument factory
-├── lab_bench.py         # Lab bench hardware inventory (JSON)
-├── limits.py            # Pass/fail criteria + Verdict system
-├── reporting.py         # CSV, JSON, Markdown artifact writers
-├── instruments/
-│   ├── base.py          # PowerMeter Protocol
-│   ├── simulated.py     # Simulated meter (CI/dev)
-│   ├── ad3_dwf.py       # Single Analog Discovery 3 (polling)
-│   ├── ad3_cluster.py   # Multi-AD3 cluster (buffered acquisition)
-│   ├── ppk2.py          # Nordic PPK2 (ppk2-api)
-│   ├── sk120_psu.py     # SK120 programmable power supply (serial)
-│   ├── jlink_ctrl.py    # SEGGER J-Link (flash/reset/RTT)
-│   ├── hackrf_instrument.py  # HackRF One (IQ capture + sweep)
-│   ├── webcam_instrument.py  # Webcam (snapshot + recording + vision)
-│   ├── aoi_camera.py        # Industrial AOI camera (GenICam / webcam / simulated)
-│   └── seek_thermal.py      # Seek Thermal USB camera (radiometric)
-└── recorders/
-    ├── base.py          # Recorder Protocol
-    ├── pcan_can.py      # PEAK-CAN bus (python-can)
-    ├── hackrf_iq.py     # HackRF IQ recording
-    ├── ffmpeg_webcam.py # Video recording
-    ├── aoi.py           # AOI background capture
-    ├── thermal.py       # Thermal background capture + zone analysis
-    └── ...
+src/pyontrust/
+├── core/          # profiles, limits and verdicts, runner, bench files, reports
+├── instruments/   # instrument drivers (simulated, AD3, CSV, cameras, ...)
+├── recorders/     # background recorders (process, CAN, IQ, video, thermal)
+├── hal/           # the interfaces the drivers implement
+├── services/      # test, bench, artifact and config services
+├── gateway/       # Flask application: one blueprint and one web page per tool
+├── analysis/      # signal, vision, thermal and RF analysis
+└── mobile/, phone/  # phones as sensors
+data/              # sample profiles, limits and bench files
+scripts/           # launchers and command line tools
 ```
 
 ## Getting started
 
 ### Quick start (no hardware)
 
-Run the simulated example (creates an `artifacts/` folder):
+Run the sample profile with the simulated power meter, from the repository
+root. It needs only Python 3.10 or newer and writes its result below
+`artifacts/`:
 
-```powershell
-python scripts\power_tests\example_sleep_current.py
+```bash
+python scripts/run_profile_new.py data/profiles/sleep_current.json
 ```
 
-Run unit tests (148 tests):
+Start the web UI at `http://127.0.0.1:5200`:
 
-```powershell
-python -m pytest tests/ -v
+```bash
+pip install -e ".[gui]"
+python scripts/start_lab_bench.py
+```
+
+Run the unit tests:
+
+```bash
+python -m pytest tests/
 ```
 
 ### Lab bench configuration
@@ -70,9 +77,11 @@ Define your physical hardware setup once in `lab_bench.json`:
 
 Profiles are JSON files describing timed steps with actions:
 
-```powershell
-python scripts\power_tests\run_profile.py run scripts\power_tests\example_full_bench.json --repo-root=.
+```bash
+python scripts/run_profile_new.py data/profiles/tx_burst.json --artifacts artifacts
 ```
+
+The format is described in [Test profiles and limits](docs/test-profiles.md).
 
 Available action types:
 - `flash` — program firmware via J-Link
@@ -83,7 +92,7 @@ Available action types:
 - `inspect` — AOI board inspection (grab frame + defect detection)
 - `thermal_capture` — grab thermal frame, analyse zones, save heatmap
 - `rf_sweep` — HackRF frequency sweep
-- `run` — execute any shell command
+- `run` — execute a program (`command` is a list)
 - `mark` — insert a timestamp marker
 - `sleep` — wait a duration
 - `set_power_mode` — switch power meter mode
@@ -152,24 +161,15 @@ for visual inspection without a GenICam industrial camera.
 | Thermal Recorder | Background thermal logging | `thermal` recorder | `numpy`, `opencv-python` (optional) |
 | Simulated | CI testing | `simulated` | — (stdlib only) |
 
-## GUI
+## Web UI
 
-Recommended (NiceGUI):
+One Flask gateway serves all tools: HIL Dashboard, Lab Bench, CAN Bus,
+Waveforms, Thermal, Microscopy, 3D Scan, Spectroscopy, CSV Plotter, FlowLab,
+Artifacts and Configuration. See the [User guide](docs/user-guide.md).
 
-```powershell
-python -m venv .venv-nicegui
-.\.venv-nicegui\Scripts\python -m pip install -U pip
-.\.venv-nicegui\Scripts\python -m pip install -r scripts\requirements.txt
-.\.venv-nicegui\Scripts\python -m pip install -e gui_app\nicegui_control
-.\.venv-nicegui\Scripts\python -m pyontrust_gui
-```
-
-## CSV Plotter
-
-Interactive time-series viewer for power measurement CSV data:
-
-```powershell
-python gui_app\csv_plotter\csv_plotter.py
+```bash
+pip install -e ".[gui,analysis]"
+python scripts/start_lab_bench.py          # http://127.0.0.1:5200
 ```
 
 ## MCP server
@@ -183,13 +183,14 @@ python scripts/mcp_server.py
 
 Setup details and example LM Studio configuration are in [docs/modules/lm-studio-mcp.md](docs/modules/lm-studio-mcp.md).
 
-## Project structure
+## Design principles
 
-The framework lives in `lab_bench/power_test_framework/`.
-
-Core design principles:
 - **Stdlib-only core** — no mandatory third-party dependencies
 - **Protocol-based** — instruments and recorders are duck-typed protocols
 - **JSON-driven** — lab bench + test profiles are plain JSON files
 - **Artifact-centric** — every run produces CSV trace, JSON summary, and Markdown report
 - **Hardware-optional** — all drivers skip gracefully when tools aren't installed
+
+## Licence
+
+MIT (see `pyproject.toml`).

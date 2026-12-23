@@ -37,9 +37,20 @@ Three equivalent launchers are provided in `scripts/`:
 | `start_lab_bench.bat` | Windows | `scripts\start_lab_bench.bat --port 8080` |
 
 Common options: `--host`, `--port`, `--artifacts <dir>`, `--bench <json>`,
-`--debug`, `--no-browser`. Environment overrides: `PYONTRUST_HOST`,
-`PYONTRUST_PORT`, `PYONTRUST_ARTIFACTS`, `PYONTRUST_BENCH`,
-`PYONTRUST_LOG_LEVEL`.
+`--debug`, `--no-browser` (the `.bat` launcher knows `--host` and `--port`
+only). Environment overrides: `PYONTRUST_PORT`, `PYONTRUST_ARTIFACTS`,
+`PYONTRUST_BENCH`, `PYONTRUST_LOG_LEVEL`, and in the shell launchers
+`PYONTRUST_HOST`. All options and variables are in the
+[Reference](reference.md).
+
+!!! note "Start it in the repository root"
+    The gateway looks for the sample profiles, limits and benches in the
+    `data` folder of the folder it is started in.
+
+After installation the command `pyontrust` starts the gateway as well
+(without opening the browser). On Linux and macOS,
+`./start_lab_bench.sh --setup` in the repository root creates `.venv`,
+installs the extras `gui,analysis` and starts the gateway in one go.
 
 The gateway binds to `127.0.0.1:5200` by default and opens your browser
 automatically (disable with `--no-browser`).
@@ -74,7 +85,14 @@ print("gateway OK:", app.name)
 EOF
 ```
 
+## Next
+
+Run your first test without hardware: [First steps](first-steps.md).
+
 ## Troubleshooting
+
+The most common problems are below; the full list of messages is in
+[Troubleshooting](troubleshooting.md).
 
 | Symptom | Fix |
 |---|---|
