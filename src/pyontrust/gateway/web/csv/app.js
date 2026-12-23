@@ -14,48 +14,48 @@ const state = {
 
 const MODE_CONTROL_PRESENTATION = {
   "Time series": {
-    title: "Waveform workflow",
-    copy: "Inspect raw traces, align time windows, and compare selected signals directly on the active subplot.",
+    title: "Signals over time",
+    copy: "Pick the signals below; set X min and X max to look at one stretch.",
     sections: [],
   },
   "AF-10047: Control vs Module": {
-    title: "Comparison workflow",
-    copy: "Compare control and module traces with shared timing controls and the active signal subset.",
+    title: "Control against module",
+    copy: "The control and the module traces on one time axis, for the signals picked below.",
     sections: [],
   },
   Histogram: {
-    title: "Distribution workflow",
-    copy: "Tune histogram density and inspect peak bins, spread, and sample distribution across the active channels.",
+    title: "How often each value occurs",
+    copy: "Set the number of bins under Histogram / Spectrum; the measurements show the peak bin and the spread.",
     sections: ["histogram-spectrum"],
   },
   Spectrum: {
-    title: "Frequency workflow",
-    copy: "Focus on dominant frequencies and magnitude peaks while shaping baseline treatment for the active signal.",
+    title: "Which frequencies are in the signal",
+    copy: "The strongest frequencies of the picked signal. The baseline cutoff removes the slow drift first.",
     sections: ["histogram-spectrum"],
   },
   "Absolute check": {
-    title: "Absolute threshold workflow",
-    copy: "Validate signals against absolute barriers and tune guard bands for pass/fail investigations.",
+    title: "Does the signal stay near a target?",
+    copy: "Set the target and the limits under Range checks: the plot marks where the signal leaves them.",
     sections: ["range-checks"],
   },
   "Relative change": {
-    title: "Relative delta workflow",
-    copy: "Track step-to-step change envelopes and tune differential barriers for drift or excursion analysis.",
+    title: "Does the signal change too fast?",
+    copy: "Set the allowed change from sample to sample under Range checks.",
     sections: ["range-checks"],
   },
   "Custom code": {
-    title: "Derived signal workflow",
-    copy: "Author transforms over the current signal set and inspect the derived output without leaving the analyzer.",
+    title: "Signals changed by your own code",
+    copy: "Write a transform under Custom code: the plot shows what it returns.",
     sections: ["custom-code"],
   },
   "Detector map": {
-    title: "Spatial detector workflow",
-    copy: "Reduce channel energy into a detector grid and inspect hotspots, filled slots, and centroid movement.",
+    title: "Channels as a grid of detectors",
+    copy: "Give the grid and which signal is which cell under Detector map.",
     sections: ["detector-map"],
   },
   Statistics: {
-    title: "Statistics workflow",
-    copy: "Review descriptive metrics for the active signal set with minimal control noise on screen.",
+    title: "Numbers instead of a picture",
+    copy: "Mean, spread and extremes of the picked signals are under Measurements.",
     sections: [],
   },
 };
@@ -240,6 +240,7 @@ function collectSubplotPatch() {
     y_limits: [parseOptionalNumber(els.yMinInput.value), parseOptionalNumber(els.yMaxInput.value)],
     x_align: els.xAlignSelect.value,
     show_trigger_markers: els.showTriggersInput.checked,
+    tool_params: collectToolParams(getActiveSubplot()),
     histogram_bins: Number(els.histogramBinsInput.value || 30),
     spectrum_baseline_cutoff: parseOptionalNumber(els.spectrumCutoffInput.value),
     barrier_config: {
@@ -301,6 +302,7 @@ function renderAppState() {
   renderSignalRoster(selectableColumns, active?.selected_columns || []);
   renderOverlays(active?.overlays || []);
   updateRenderImage(active);
+  renderSelections(true);
 }
 
 function renderConsoleInfo(appState, active) {
@@ -326,7 +328,10 @@ function renderConsoleInfo(appState, active) {
 
 function renderControlExperience(active) {
   const mode = active?.mode || "Time series";
-  const presentation = MODE_CONTROL_PRESENTATION[mode] || MODE_CONTROL_PRESENTATION["Time series"];
+  const tool = tools.byName[mode];
+  const presentation = tool ? { title: tool.title, copy: tool.help, sections: tool.params.length ? ["tool-params"] : [] }
+    : MODE_CONTROL_PRESENTATION[mode] || MODE_CONTROL_PRESENTATION["Time series"];
+  renderToolParams(active);
   const visibleSections = new Set(presentation.sections || []);
 
   els.controlModeTitle.textContent = presentation.title;
@@ -374,7 +379,7 @@ function renderHealth(appState, active) {
   const copy = !appState?.path
     ? "Load a signal file to activate subplot analysis, overlays, and export surfaces."
     : ready
-      ? `Active mode ${active?.mode || "Time series"} is ready with ${selectedSignals} selected signal${selectedSignals === 1 ? "" : "s"}.`
+      ? `${active?.mode || "Time series"}: ${selectedSignals} signal${selectedSignals === 1 ? "" : "s"} drawn.`
       : "The active subplot has no selected signals yet. Choose one or more signal columns to render and export.";
 
   els.healthCard.className = `config-health-card ${ready ? "ok" : "alert"}`;
@@ -398,11 +403,104 @@ function renderHealth(appState, active) {
     .join("");
 }
 
+// The visualizers and post-analysis tools (csv_plotter/analysis_tools.py): group, a line of help and the options of each.
+const tools = { list: [], byName: {}, shownFor: "" };
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+async function loadTools() {
+  try {
+    tools.list = (await api("/csv/api/tools")).tools || [];
+  } catch (_) {
+    tools.list = [];
+  }
+  tools.byName = Object.fromEntries(tools.list.map((tool) => [tool.name, tool]));
+}
+
 function renderModeOptions(modes) {
   if (els.modeSelect.options.length === modes.length) {
     return;
   }
-  els.modeSelect.innerHTML = modes.map((mode) => `<option value="${mode}">${mode}</option>`).join("");
+  const basic = modes.filter((mode) => !tools.byName[mode]);
+  const groups = [];
+  tools.list.forEach((tool) => {
+    if (!modes.includes(tool.name)) return;
+    let group = groups.find((item) => item.name === tool.group);
+    if (!group) { group = { name: tool.group, tools: [] }; groups.push(group); }
+    group.tools.push(tool);
+  });
+  els.modeSelect.innerHTML = `<optgroup label="Basic">${basic.map((mode) => `<option value="${esc(mode)}">${esc(mode)}</option>`).join("")}</optgroup>`
+    + groups.map((group) => `<optgroup label="${esc(group.name)}">${group.tools.map((tool) => `<option value="${esc(tool.name)}" title="${esc(tool.title)}">${esc(tool.name)}</option>`).join("")}</optgroup>`).join("");
+}
+
+/** The options of the chosen tool, as fields. Built again only when the tool or the signals change, so that typing
+ *  in a field is not interrupted by a refresh. */
+function renderToolParams(active) {
+  const box = document.getElementById("tool-params");
+  const tool = tools.byName[active?.mode];
+  if (!box) return;
+  if (!tool || !tool.params.length) { box.innerHTML = ""; tools.shownFor = ""; return; }
+  const columns = (state.appState?.selectable_columns || []).filter((column) => column !== "Timestamp");
+  const key = `${active.id}|${tool.name}|${columns.join(",")}`;
+  const values = (active.tool_params || {})[tool.name] || {};
+  if (tools.shownFor !== key) {
+    tools.shownFor = key;
+    box.innerHTML = tool.params.map((param) => {
+      const id = `tool-param-${param.key}`;
+      const label = `<span${param.hint ? ` title="${esc(param.hint)}"` : ""}>${esc(param.label)}</span>`;
+      const hint = param.hint ? `<small class="field-hint">${esc(param.hint)}</small>` : "";
+      if (param.type === "bool") return `<label class="toggle-row">${label}<input id="${id}" data-tool-param="${esc(param.key)}" type="checkbox"></label>`;
+      if (param.type === "select") return `<label>${label}<select id="${id}" data-tool-param="${esc(param.key)}">${param.options.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>${hint}</label>`;
+      if (param.type === "signal") return `<label>${label}<select id="${id}" data-tool-param="${esc(param.key)}"><option value="">(as picked)</option>${columns.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select>${hint}</label>`;
+      return `<label>${label}<input id="${id}" data-tool-param="${esc(param.key)}" type="number" step="${esc(param.step ?? "any")}"${param.min !== undefined ? ` min="${esc(param.min)}"` : ""}${param.max !== undefined ? ` max="${esc(param.max)}"` : ""}>${hint}</label>`;
+    }).join("");
+    box.querySelectorAll("[data-tool-param]").forEach((field) => field.addEventListener("change", () => patchActiveSubplot("Applying the options")));
+  }
+  box.querySelectorAll("[data-tool-param]").forEach((field) => {
+    if (document.activeElement === field) return;
+    const value = values[field.dataset.toolParam];
+    if (field.type === "checkbox") field.checked = Boolean(value);
+    else field.value = value ?? "";
+  });
+}
+
+function collectToolParams(active) {
+  const all = { ...(active?.tool_params || {}) };
+  const tool = tools.byName[els.modeSelect.value];
+  const box = document.getElementById("tool-params");
+  if (!tool || !box || tools.shownFor.split("|")[1] !== tool.name) return all;
+  const mine = {};
+  box.querySelectorAll("[data-tool-param]").forEach((field) => { mine[field.dataset.toolParam] = field.type === "checkbox" ? field.checked : field.value; });
+  all[tool.name] = mine;
+  return all;
+}
+
+function renderAnalysisDetails(payload) {
+  const metrics = (payload.metrics || []).filter((item) => item.value !== null && item.value !== undefined && item.value !== "");
+  const cards = metrics.length ? `<div class="kv-grid">${metrics.map((item) => `
+      <div class="kv-card"${item.hint ? ` title="${esc(item.hint)}"` : ""}><strong>${esc(item.label)}</strong><div>${esc(item.value)}${item.unit ? ` <small>${esc(item.unit)}</small>` : ""}</div></div>`).join("")}</div>` : "";
+  const table = payload.table && (payload.table.rows || []).length ? `
+      <div class="table-tools"><span>${payload.table.rows.length} row${payload.table.rows.length === 1 ? "" : "s"}</span>
+        <button class="btn" type="button" data-table-csv title="The table below as a CSV file">Save table as CSV</button></div>
+      <div class="table-wrap"><table class="stats-table payload-table"><thead><tr>${payload.table.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+        <tbody>${payload.table.rows.map((row) => `<tr>${row.map((cell) => `<td>${esc(cell ?? "–")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "";
+  const error = payload.error ? `<div class="kv-card analysis-error"><strong>Cannot be worked out yet</strong><div>${esc(payload.error)}</div></div>` : "";
+  const note = payload.note ? `<p class="analysis-note">${esc(payload.note)}</p>` : "";
+  const offers = (payload.offers || []).length ? `<div class="table-tools"><span>${payload.offers.length} parts found</span>
+      <button class="btn btn-accent" type="button" data-make-selections title="Each becomes a selection: every other plot then shows where it is">Make selections of them</button></div>` : "";
+  return `<div class="detail-stack">${error}${cards}${offers}${note}${table}</div>`;
+}
+
+function saveTableAsCsv(table, name) {
+  const quote = (cell) => { const text = String(cell ?? ""); return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; };
+  const text = [table.columns, ...table.rows].map((row) => row.map(quote).join(",")).join("\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  link.download = `${name.replace(/[^\w.-]+/g, "_")}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 function renderSignalRoster(columns, selected) {
@@ -593,16 +691,178 @@ function renderOverlays(overlays) {
     .join("");
 }
 
+// ── the plots, and selecting in them ────────────────────────────────────────────────────────────────────────────────
+// One plot, or all of them side by side (the "All plots" button). A drag over a plot selects: a stretch of time in a plot
+// over time, a range of values in a histogram, a box of values in an XY plot. What is selected is a rule the server
+// keeps (csv_plotter/selections.py), so every plot shows it. The idea of linked views is glue's.
+const view = { all: localStorage.getItem("csvPlotterAllPlots") === "1", marked: "", drag: null };
+
+function shownSubplots(active) {
+  return view.all ? (state.appState?.subplots || []) : (active ? [active] : []);
+}
+
 function updateRenderImage(active) {
-  const pathLoaded = Boolean(state.appState?.path);
-  if (!pathLoaded || !active) {
-    els.renderImage.style.display = "none";
-    els.renderPlaceholder.style.display = "grid";
+  const grid = document.getElementById("plot-grid");
+  const list = state.appState?.path ? shownSubplots(active) : [];
+  els.renderPlaceholder.style.display = list.length ? "none" : "grid";
+  grid.style.display = list.length ? "grid" : "none";
+  if (!list.length) { grid.innerHTML = ""; return; }
+  const columns = list.length <= 1 ? 1 : list.length <= 4 ? 2 : 3;
+  grid.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+  grid.style.gridTemplateRows = `repeat(${Math.ceil(list.length / columns)}, minmax(0, 1fr))`;
+  const ids = list.map((item) => item.id).join(",");
+  if (grid.dataset.ids !== ids) {
+    grid.dataset.ids = ids;
+    grid.innerHTML = list.map((item) => `<figure class="plot-tile" data-subplot-id="${esc(item.id)}"><img alt="" draggable="false"><div class="brush-box" hidden></div></figure>`).join("");
+  }
+  state.renderSize = `${grid.clientWidth}x${grid.clientHeight}`;
+  grid.querySelectorAll(".plot-tile").forEach((tile) => {
+    const item = list.find((entry) => entry.id === tile.dataset.subplotId);
+    tile.classList.toggle("active", view.all && item.id === active?.id);
+    tile.title = view.all ? `${item.title}: click to work on it, drag to select` : "";
+    const box = tile.getBoundingClientRect();
+    // Drawn at the size of its tile: the text of the plot is then as large as the text of the page.
+    const width = Math.round(Math.min(2400, Math.max(300, box.width))), height = Math.round(Math.min(1600, Math.max(170, box.height)));
+    const img = tile.querySelector("img");
+    img.alt = `${item.title}: ${item.mode}`;
+    img.onload = async () => {
+      try { tile.axes = (await api(`/csv/api/subplots/${item.id}/axes`)).axes; } catch (_) { tile.axes = null; }
+      tile.classList.toggle("can-select", Boolean(tile.axes?.x));
+    };
+    img.src = `/csv/api/subplots/${item.id}/render?fmt=png&width=${width}&height=${height}&t=${Date.now()}`;
+  });
+}
+
+/** Where in the data a place of a tile is. The picture is shown whole inside its tile, so it may have bars beside it. */
+function tilePoint(tile, clientX, clientY) {
+  const img = tile.querySelector("img"), box = img.getBoundingClientRect(), axes = tile.axes;
+  if (!axes?.x || !img.naturalWidth) return null;
+  const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+  const w = img.naturalWidth * scale, h = img.naturalHeight * scale, left = box.left + (box.width - w) / 2, top = box.top + (box.height - h) / 2;
+  const fx = Math.min(1, Math.max(0, ((clientX - left) / w - axes.left) / (axes.right - axes.left)));
+  const fy = Math.min(1, Math.max(0, ((clientY - top) / h - axes.top) / (axes.bottom - axes.top)));
+  const along = (limits, f, log) => (log ? Math.exp(Math.log(limits[0]) + f * (Math.log(limits[1]) - Math.log(limits[0]))) : limits[0] + f * (limits[1] - limits[0]));
+  return { x: along(axes.xlim, fx, axes.xlog), y: along(axes.ylim, 1 - fy, axes.ylog),
+           px: left + (axes.left + fx * (axes.right - axes.left)) * w, py: top + (axes.top + fy * (axes.bottom - axes.top)) * h,
+           plotTop: top + axes.top * h, plotBottom: top + axes.bottom * h };
+}
+
+function bindPlotGrid() {
+  const grid = document.getElementById("plot-grid");
+  grid.addEventListener("pointerdown", (event) => {
+    const tile = event.target.closest(".plot-tile");
+    if (!tile || event.button !== 0) return;
+    view.drag = { tile, startX: event.clientX, startY: event.clientY, from: tilePoint(tile, event.clientX, event.clientY), moved: false };
+    grid.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  grid.addEventListener("pointermove", (event) => {
+    const drag = view.drag;
+    if (!drag) return;
+    if (Math.abs(event.clientX - drag.startX) + Math.abs(event.clientY - drag.startY) > 4) drag.moved = true;
+    const to = drag.from && tilePoint(drag.tile, event.clientX, event.clientY);
+    if (!drag.moved || !to) return;
+    const box = drag.tile.querySelector(".brush-box"), frame = drag.tile.getBoundingClientRect(), both = drag.tile.axes.x === "signal";
+    box.hidden = false;
+    box.style.left = `${Math.min(drag.from.px, to.px) - frame.left}px`;
+    box.style.width = `${Math.abs(to.px - drag.from.px)}px`;
+    box.style.top = `${(both ? Math.min(drag.from.py, to.py) : to.plotTop) - frame.top}px`;
+    box.style.height = `${both ? Math.abs(to.py - drag.from.py) : to.plotBottom - to.plotTop}px`;
+    drag.to = to;
+  });
+  const end = async (event) => {
+    const drag = view.drag;
+    view.drag = null;
+    if (!drag) return;
+    drag.tile.querySelector(".brush-box").hidden = true;
+    const id = drag.tile.dataset.subplotId;
+    try {
+      if (!drag.moved) {                                    // a click: in the view of all plots it picks the plot to work on
+        if (view.all && id !== state.appState?.active_subplot_id) await switchActiveSubplot(id);
+        return;
+      }
+      if (!drag.from || !drag.to) { setMessage("This kind of plot has no time or signal axis to select on. Drag over a plot over time, an XY plot or a histogram.", true); return; }
+      const mode = document.getElementById("brush-mode").value;
+      const answer = await api("/csv/api/selections/brush", { method: "POST", body: { subplot_id: id, x0: drag.from.x, x1: drag.to.x, y0: drag.from.y, y1: drag.to.y,
+        mode: view.marked ? mode : "new", selection_id: view.marked } });
+      view.marked = answer.selection_id;
+      setMessage(mode === "new" || !answer.selection_id ? "Selected: it shows in every plot" : "Selection changed");
+      await afterSelectionChange();
+    } catch (error) { setMessage(error.message, true); }
+  };
+  grid.addEventListener("pointerup", end);
+  grid.addEventListener("pointercancel", () => { if (view.drag) view.drag.tile.querySelector(".brush-box").hidden = true; view.drag = null; });
+
+  const all = document.getElementById("all-plots-btn");
+  const showAll = () => { document.querySelector(".workspace-grid").classList.toggle("all-plots", view.all); all.setAttribute("aria-pressed", String(view.all)); all.classList.toggle("btn-accent", view.all); all.textContent = view.all ? "One plot" : "All plots"; };
+  all.addEventListener("click", () => { view.all = !view.all; localStorage.setItem("csvPlotterAllPlots", view.all ? "1" : "0"); showAll(); updateRenderImage(getActiveSubplot()); });
+  showAll();
+
+  document.getElementById("selection-clear-btn").addEventListener("click", async () => {
+    try { await api("/csv/api/selections/all", { method: "DELETE" }); view.marked = ""; await afterSelectionChange(); } catch (error) { setMessage(error.message, true); }
+  });
+  const list = document.getElementById("selection-list");
+  list.addEventListener("click", async (event) => {
+    const row = event.target.closest("[data-selection-id]");
+    if (!row) return;
+    const id = row.dataset.selectionId, action = event.target.closest("[data-do]")?.dataset.do;
+    try {
+      if (action === "delete") { await api(`/csv/api/selections/${id}`, { method: "DELETE" }); if (view.marked === id) view.marked = ""; await afterSelectionChange(); return; }
+      if (action === "export") {
+        const active = getActiveSubplot();
+        await downloadBlob(`/csv/api/subplots/${active.id}/export-data`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ format: els.exportDataFormat.value, selection_id: id }) }, `selection.${els.exportDataFormat.value}`);
+        return;
+      }
+      if (event.target.closest("input")) return;
+      view.marked = view.marked === id ? "" : id;
+      renderSelections();
+    } catch (error) { setMessage(error.message, true); }
+  });
+  list.addEventListener("change", async (event) => {
+    const row = event.target.closest("[data-selection-id]"), field = event.target.dataset.field;
+    if (!row || !field) return;
+    try {
+      await api(`/csv/api/selections/${row.dataset.selectionId}`, { method: "PATCH", body: { [field]: event.target.type === "checkbox" ? event.target.checked : event.target.value } });
+      await afterSelectionChange();
+    } catch (error) { setMessage(error.message, true); }
+  });
+}
+
+async function afterSelectionChange() {
+  await renderSelections(true);
+  updateRenderImage(getActiveSubplot());
+  await refreshDetails();
+}
+
+/** The list of selections: colour, name, how much of the file each holds, its rule, and its numbers for the plot's signals. */
+async function renderSelections(fetchAgain = false) {
+  const box = document.getElementById("selection-list");
+  const active = getActiveSubplot();
+  if (fetchAgain || !view.selections) {
+    try { view.selections = (await api(`/csv/api/selections${active ? `?subplot_id=${encodeURIComponent(active.id)}` : ""}`)).selections; } catch (_) { view.selections = []; }
+  }
+  const items = view.selections || [];
+  if (!items.some((item) => item.id === view.marked)) view.marked = "";
+  document.getElementById("brush-mode").disabled = !items.length;
+  if (!items.length) {
+    box.innerHTML = '<p class="selection-empty">Nothing is selected. Drag over a plot: over time it selects that stretch, in an XY plot or a histogram the values under the box. Every plot then shows it.</p>';
     return;
   }
-  els.renderPlaceholder.style.display = "none";
-  els.renderImage.style.display = "block";
-  els.renderImage.src = `/csv/api/subplots/${active.id}/render?fmt=png&width=1400&height=720&t=${Date.now()}`;
+  box.innerHTML = items.map((item) => `
+    <div class="selection-row${item.id === view.marked ? " marked" : ""}" data-selection-id="${esc(item.id)}" title="${esc(item.rule)}">
+      <div class="selection-head">
+        <input type="color" data-field="color" value="${esc(item.color)}" aria-label="Colour of ${esc(item.name)}">
+        <input type="text" size="1" data-field="name" value="${esc(item.name)}" aria-label="Name of the selection" spellcheck="false">
+        <span class="selection-share">${Number(item.share).toFixed(item.share < 10 ? 2 : 1)} %</span>
+        <input type="checkbox" data-field="visible" ${item.visible ? "checked" : ""} title="Show it in the plots">
+        <button class="btn" type="button" data-do="export" title="The rows of this selection, as a file of the type chosen beside Export data">⤓</button>
+        <button class="btn" type="button" data-do="delete" title="Delete this selection">×</button>
+      </div>
+      <div class="selection-rule">${esc(item.rule)} · ${formatCompactInteger(item.rows)} rows</div>
+      ${item.id === view.marked && item.stats.length ? `<table class="selection-stats"><thead><tr><th>Signal</th><th>Mean here</th><th>Mean of all</th><th>Std here</th></tr></thead><tbody>${item.stats.map((row) =>
+        `<tr><td>${esc(row.signal)}</td><td>${formatSummaryNumber(row.mean, 4)}</td><td>${row.mean_all === null ? "–" : formatSummaryNumber(row.mean_all, 4)}</td><td>${formatSummaryNumber(row.std, 3)}</td></tr>`).join("")}</tbody></table>` : ""}
+    </div>`).join("");
 }
 
 function formatMetricValue(value) {
@@ -640,6 +900,13 @@ async function refreshDetails() {
 
   const response = await api(`/csv/api/subplots/${active.id}/panel`);
   els.detailsContent.innerHTML = renderPayloadDetails(response.payload || {});
+  const save = els.detailsContent.querySelector("[data-table-csv]");
+  if (save) save.addEventListener("click", () => saveTableAsCsv(response.payload.table, `${response.payload.tool || "table"}`));
+  const make = els.detailsContent.querySelector("[data-make-selections]");
+  if (make) make.addEventListener("click", async () => {
+    try { await api("/csv/api/selections", { method: "POST", body: { many: response.payload.offers } }); setMessage("Selections made: they show in every plot"); await afterSelectionChange(); }
+    catch (error) { setMessage(error.message, true); }
+  });
 }
 
 function renderStatsTable(rows) {
@@ -893,6 +1160,9 @@ function renderLineModeSummary(payload, seriesCount, barrierCount) {
 function renderPayloadDetails(payload) {
   if (payload.error) {
     return `<div class="kv-card"><strong>Custom code error</strong><div>${payload.error}</div></div>`;
+  }
+  if (payload.kind === "analysis") {
+    return renderAnalysisDetails(payload);
   }
   if (payload.kind === "detector") {
     return renderDetectorDetails(payload);
@@ -1640,15 +1910,31 @@ async function toggleLiveFeed() {
   }
 }
 
+// The pictures are drawn for the size of their tiles: when that changes, they are drawn again.
+let renderResizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(renderResizeTimer);
+  renderResizeTimer = setTimeout(() => {
+    const grid = document.getElementById("plot-grid");
+    if (state.appState?.path && state.renderSize !== `${grid.clientWidth}x${grid.clientHeight}`) updateRenderImage(getActiveSubplot());
+  }, 250);
+});
+
 async function init() {
   bindEvents();
+  bindPlotGrid();
   ensureMtimePolling();
   const liveBtn = document.getElementById("live-toggle-btn");
   if (liveBtn) liveBtn.addEventListener("click", toggleLiveFeed);
   try {
+    await loadTools();
     await loadRoots();
-    // Live sensor data is the default source: start streaming immediately.
-    await startLiveFeed();
+    // Nothing is read from a device until Start live is pressed. A feed that runs already (another tab started it)
+    // is shown as running, and followed.
+    const live = await api("/csv/api/live/status").catch(() => null);
+    if (liveBtn) liveBtn.textContent = live && live.running ? "⏹ Stop live" : "▶ Start live";
+    if (live && live.running && !liveTimer) liveTimer = setInterval(() => refreshAppState().catch(() => {}), 1000);
+    await refreshAppState().catch(() => {});
   } catch (error) {
     setMessage(error.message, true);
   }

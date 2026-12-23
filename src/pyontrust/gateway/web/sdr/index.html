@@ -26,7 +26,6 @@ header .sub { color: var(--fg-dim); font-size: 12px; width: 100%; }
 #state { margin-left: auto; }
 
 .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
-@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
 .card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 14px; }
 .card h3 { color: var(--mauve); font-size: 13px; margin-bottom: 10px; }
 .field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 9px; }
@@ -68,6 +67,43 @@ a { color: var(--accent); }
 audio { width: 100%; margin-top: 8px; height: 34px; }
 .tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
 .hint { font-size: 11px; color: var(--fg-dim); margin-top: 6px; line-height: 1.4; }
+
+/* One screen: the receiver on the left, the spectrum and the waterfall in all the height there is, and the lists below
+   them one at a time. A narrow or low window scrolls, with the spectrum before everything else. */
+.field.inline { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; }
+.field.inline output { font-weight: 400; }
+.field.inline label { white-space: nowrap; }
+.dock-tabs { display: flex; gap: 2px; align-items: center; margin-bottom: 6px; }
+.dock-tabs button { padding: 3px 11px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--fg-dim); font: inherit; font-size: 12px; cursor: pointer; }
+.dock-tabs button[aria-selected=true] { color: var(--fg); border-bottom-color: var(--accent); }
+.dock-tabs .hint { margin: 0 0 0 auto; }
+.dock-page[hidden] { display: none; }
+.sweep { display: grid; grid-template-columns: 210px minmax(0, 1fr) 250px; gap: 10px; }
+@media (min-width: 900px) and (min-height: 520px) {
+  body { height: 100vh; overflow: hidden; }
+  .container { height: 100%; max-width: none; padding: 6px 10px; display: flex; flex-direction: column; }
+  header { flex: none; margin-bottom: 6px; padding-bottom: 5px; gap: 10px; }
+  header h1 { font-size: 15px; }
+  .layout { flex: 1; min-height: 0; grid-template-columns: 290px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 8px; align-items: stretch; }
+  .layout > aside { min-height: 0; overflow: auto; }
+  .layout > aside .card { margin-bottom: 8px; padding: 8px 10px; }
+  .layout > aside .field, .check { margin-bottom: 5px; }
+  .card h3 { margin-bottom: 6px; }
+  .msg { min-height: 0; margin-top: 4px; }
+  main { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  main > .card { margin: 0; padding: 8px 10px; }
+  .live { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .live .plot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #spec { flex: 3 1 0; height: 0; min-height: 0; } #fall { flex: 2 1 0; height: 0; min-height: 0; }
+  .stats { flex: none; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .stat { padding: 3px 6px; } .stat .val { font-size: 13px; } .stat .lbl { margin: 0; text-transform: none; letter-spacing: 0; font-size: 11px; }
+  .dock { flex: none; height: clamp(150px, 28vh, 300px); display: flex; flex-direction: column; }
+  .dock-page { flex: 1; min-height: 0; overflow: auto; }
+  .dock-page table { margin-top: 0; }
+  .sweep, .sweep > * { min-height: 0; } .sweep { height: 100%; } .sweep > div { overflow: auto; } .sweep .plot { overflow: hidden; } #sweep { height: 100%; }
+  .sweep .field { margin-bottom: 4px; } .sweep .field label { white-space: nowrap; }
+}
+@media (max-width: 899px) { .layout { display: flex; flex-direction: column; } main { order: -1; } .layout > * { width: 100%; } .sweep { grid-template-columns: minmax(0, 1fr); } #spec { height: 240px; } #fall { height: 140px; } }
 </style>
   <link rel="stylesheet" href="/static/shell/host-theme.css">
   <script src="/static/shell/host-theme.js"></script>
@@ -75,10 +111,9 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
 <body>
 <div class="container">
   <header>
-    <h1>📡 SDR — HackRF One</h1>
+    <h1 title="Live spectrum and waterfall, wide sweeps, IQ recordings and FM / AM reception. The same radio and the same signal processing are in FlowLab as the SDR blocks">📡 SDR — HackRF One</h1>
     <span class="pill" id="device">looking for a HackRF…</span>
     <span class="pill" id="state">stopped</span>
-    <div class="sub">Live spectrum and waterfall, wide sweeps, IQ recordings and FM / AM reception. The same radio and the same signal processing are in FlowLab as the <b>SDR</b> blocks.</div>
   </header>
 
   <div class="banner" id="sim-banner">Simulated band — no radio is being measured. An FM station with a 1 kHz tone sits 200 kHz above every round 0.5 MHz, beside two carriers and noise.</div>
@@ -87,18 +122,18 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
     <aside>
       <div class="card">
         <h3>Receiver</h3>
-        <div class="field"><label for="source">Source</label>
+        <div class="field inline"><label for="source">Source</label>
           <select id="source"><option value="hackrf">HackRF One</option><option value="simulated">Simulated band (no radio)</option></select></div>
-        <div class="field"><label for="freq">Centre frequency, MHz</label><input id="freq" type="number" min="1" max="6000" step="0.1" value="100"></div>
+        <div class="field inline"><label for="freq">Centre, MHz</label><input id="freq" type="number" min="1" max="6000" step="0.1" value="100"></div>
         <div class="two">
           <div class="field"><label for="rate">Sample rate, MS/s</label>
             <select id="rate"><option>2</option><option>4</option><option>8</option><option>10</option><option>12.5</option><option>16</option><option>20</option></select></div>
           <div class="field"><label for="fft">FFT size</label>
             <select id="fft"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option><option>16384</option></select></div>
         </div>
-        <div class="field"><label for="lna">LNA (IF) gain <output id="lna-out">16 dB</output></label><input id="lna" type="range" min="0" max="40" step="8" value="16"></div>
-        <div class="field"><label for="vga">VGA (baseband) gain <output id="vga-out">20 dB</output></label><input id="vga" type="range" min="0" max="62" step="2" value="20"></div>
-        <div class="field"><label for="avg">Averaging <output id="avg-out">0.60</output></label><input id="avg" type="range" min="0" max="0.95" step="0.05" value="0.6"></div>
+        <div class="field inline"><label for="lna">LNA (IF) <output id="lna-out">16 dB</output></label><input id="lna" type="range" min="0" max="40" step="8" value="16"></div>
+        <div class="field inline"><label for="vga">VGA (base) <output id="vga-out">20 dB</output></label><input id="vga" type="range" min="0" max="62" step="2" value="20"></div>
+        <div class="field inline"><label for="avg">Averaging <output id="avg-out">0.60</output></label><input id="avg" type="range" min="0" max="0.95" step="0.05" value="0.6"></div>
         <label class="check"><input id="amp" type="checkbox"> RF amplifier (+14 dB; not next to a transmitter)</label>
         <div class="row">
           <button class="btn primary" id="start">▶ Start</button>
@@ -115,11 +150,10 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
             <select id="mode"><option value="wbfm">Broadcast FM</option><option value="nbfm">Narrow FM</option><option value="am">AM</option></select></div>
           <div class="field"><label for="listen-s">Seconds</label><input id="listen-s" type="number" min="0.2" max="20" step="0.5" value="3"></div>
         </div>
-        <div class="field"><label for="offset">Station, kHz from the centre</label><input id="offset" type="number" step="1" value="0"></div>
+        <div class="field inline"><label for="offset">Station, ± kHz</label><input title="kHz from the centre. Click into the spectrum to put the station marker there" id="offset" type="number" step="1" value="0"></div>
         <button class="btn" id="listen">🔊 Receive and play</button>
         <audio id="audio" controls hidden></audio>
         <div class="msg" id="listen-msg" role="status" aria-live="polite"></div>
-        <div class="hint">Click into the spectrum to put the station marker there.</div>
       </div>
 
       <div class="card">
@@ -135,7 +169,7 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
     </aside>
 
     <main>
-      <div class="card">
+      <div class="card live">
         <h3>Spectrum <span style="color:var(--fg-dim);font-weight:400" id="spec-title"></span></h3>
         <div class="plot"><canvas id="spec"></canvas><canvas id="fall"></canvas></div>
         <div class="stats">
@@ -146,27 +180,37 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
           <div class="stat" id="s-clip-box"><div class="val" id="s-clip">—</div><div class="lbl">Clipped samples</div></div>
           <div class="stat"><div class="val" id="s-rbw">—</div><div class="lbl">Bin width</div></div>
         </div>
-        <table aria-label="Peaks"><thead><tr><th>Peak</th><th>Frequency, MHz</th><th>Level, dBFS</th><th>From centre, kHz</th><th></th></tr></thead><tbody id="peaks"></tbody></table>
-        <div class="hint">Levels are dBFS: relative to the full scale of the HackRF's 8-bit converter, not dBm. Clipped samples above 0 mean too much gain.</div>
       </div>
 
-      <div class="tabs">
-        <div class="card">
-          <h3>Sweep</h3>
-          <div class="two">
-            <div class="field"><label for="sw-start">From, MHz</label><input id="sw-start" type="number" min="0" max="7250" value="80"></div>
-            <div class="field"><label for="sw-stop">To, MHz</label><input id="sw-stop" type="number" min="0" max="7250" value="110"></div>
-            <div class="field"><label for="sw-bin">Bin width, kHz</label><input id="sw-bin" type="number" min="3" max="5000" value="250"></div>
-            <div class="field"><label for="sw-n">Sweeps to average</label><input id="sw-n" type="number" min="1" max="50" value="2"></div>
-          </div>
-          <button class="btn" id="sweep-go">🧹 Sweep</button>
-          <div class="msg" id="sweep-msg" role="status" aria-live="polite"></div>
-          <div class="plot" style="margin-top:8px"><canvas id="sweep"></canvas></div>
-          <table aria-label="Sweep peaks"><tbody id="sweep-peaks"></tbody></table>
+      <div class="card dock">
+        <div class="dock-tabs" role="tablist">
+          <button role="tab" aria-selected="true" data-page="peaks-page">Peaks</button>
+          <button role="tab" aria-selected="false" data-page="sweep-page">Sweep</button>
+          <button role="tab" aria-selected="false" data-page="rec-page">Recordings</button>
+          <span class="hint" title="Relative to the full scale of the HackRF's 8-bit converter, not dBm. Clipped samples above 0 mean too much gain">Levels are dBFS, not dBm</span>
         </div>
-        <div class="card">
-          <h3>Recordings <span style="color:var(--fg-dim);font-weight:400" id="rec-folder"></span></h3>
+        <div class="dock-page" id="peaks-page" role="tabpanel">
+          <table aria-label="Peaks"><thead><tr><th>Peak</th><th>Frequency, MHz</th><th>Level, dBFS</th><th>From centre, kHz</th><th></th></tr></thead><tbody id="peaks"></tbody></table>
+        </div>
+        <div class="dock-page" id="sweep-page" role="tabpanel" hidden>
+          <div class="sweep">
+            <div>
+              <div class="two">
+                <div class="field"><label for="sw-start">From, MHz</label><input id="sw-start" type="number" min="0" max="7250" value="80"></div>
+                <div class="field"><label for="sw-stop">To, MHz</label><input id="sw-stop" type="number" min="0" max="7250" value="110"></div>
+                <div class="field"><label for="sw-bin">Bin, kHz</label><input id="sw-bin" type="number" min="3" max="5000" value="250"></div>
+                <div class="field"><label for="sw-n" title="Sweeps to average">Average</label><input id="sw-n" type="number" min="1" max="50" value="2"></div>
+              </div>
+              <button class="btn" id="sweep-go">🧹 Sweep</button>
+              <div class="msg" id="sweep-msg" role="status" aria-live="polite"></div>
+            </div>
+            <div class="plot"><canvas id="sweep"></canvas></div>
+            <div><table aria-label="Sweep peaks"><tbody id="sweep-peaks"></tbody></table></div>
+          </div>
+        </div>
+        <div class="dock-page" id="rec-page" role="tabpanel" hidden>
           <table aria-label="Recordings"><thead><tr><th>File</th><th>Size</th><th>Written</th></tr></thead><tbody id="recordings"></tbody></table>
+          <div class="hint" id="rec-folder"></div>
         </div>
       </div>
     </main>
@@ -376,7 +420,7 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
     $('offset').value = Math.round((f - last.config.freq_hz) / 1e3);
     redraw();
   });
-  window.addEventListener('resize', () => { redraw(); if (sweepData) drawSweep(); });
+  window.addEventListener('resize', () => { redraw(); if (sweepData && !$('sweep-page').hidden) drawSweep(); });
 
   // ── listen, record, sweep ──────────────────────────────────
   async function withButton(id, msgId, working, work) {
@@ -403,7 +447,7 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
     const s = settings();
     sweepData = await api('sweep', { source: s.source, lna_gain_db: s.lna_gain_db, vga_gain_db: s.vga_gain_db, amp_enable: s.amp_enable,
       start_mhz: +$('sw-start').value, stop_mhz: +$('sw-stop').value, bin_width_khz: +$('sw-bin').value, sweeps: +$('sw-n').value });
-    drawSweep();
+    if (!$('sweep-page').hidden) drawSweep();
     say('sweep-msg', `${sweepData.bins.toLocaleString()} bins${sweepData.simulated ? ' (simulated)' : ''}`, 'ok');
     const body = $('sweep-peaks'); body.textContent = '';
     sweepData.peaks.forEach((p, i) => {
@@ -432,6 +476,13 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
       }
     } catch (e) { /* the list is a convenience */ }
   }
+
+  for (const tab of document.querySelectorAll('.dock-tabs [role=tab]')) tab.addEventListener('click', () => {
+    for (const other of document.querySelectorAll('.dock-tabs [role=tab]')) {
+      other.setAttribute('aria-selected', String(other === tab)); $(other.dataset.page).hidden = other !== tab;
+    }
+    if (sweepData && tab.dataset.page === 'sweep-page') drawSweep();     // a hidden canvas has no size to draw at
+  });
 
   // ── start-up ───────────────────────────────────────────────
   (async () => {

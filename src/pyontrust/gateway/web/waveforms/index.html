@@ -65,6 +65,19 @@ table.peaks td.f { color: var(--teal); }
 .stat-box.off { opacity: .35; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-dim); cursor: pointer; user-select: none; }
 [hidden] { display: none !important; }
+/* One screen: the oscilloscope in the larger part, the spectrum and the generator beside it. A narrow or low window scrolls. */
+@media (min-width: 860px) and (min-height: 480px) {
+  body { height: 100vh; overflow: hidden; }
+  .container { height: 100%; max-width: none; padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 8px; }
+  header { grid-column: 1 / -1; margin: 0; padding-bottom: 6px; gap: 6px 12px; } header h1 { font-size: 15px; } header .form-group { flex-direction: row; align-items: center; gap: 8px; }
+  .card { margin: 0; padding: 8px 10px; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; } .card > * { flex: none; } .card h3 { margin-bottom: 6px; }
+  #scope-card { grid-column: 1; grid-row: 2 / 4; } #spectrum-card { grid-column: 2; grid-row: 2; } #gen-card { grid-column: 2; grid-row: 3; }
+  #page-msg { grid-column: 1 / -1; grid-row: 4; margin: 0; min-height: 0; }
+  .card > .plot-wrap { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; margin-top: 6px !important; }
+  canvas.scope, canvas.spec { flex: 1 1 0; min-width: 0; height: 0; min-height: 0; }
+  .form-row { gap: 6px 8px; margin-bottom: 6px; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } .form-group { min-width: 0; } .form-group input, .form-group select { min-width: 0; width: 100%; padding: 4px 8px; }
+  .btn-bar { flex-wrap: wrap; margin-top: 6px; } #spectrum-card > .btn-bar { margin-bottom: 0 !important; }
+}
 </style>
   <link rel="stylesheet" href="/static/shell/host-theme.css">
   <script src="/static/shell/host-theme.js"></script>
@@ -461,10 +474,11 @@ async function init() {
     $("device-sub").textContent = dev.name + " · serial " + dev.serial + " — oscilloscope, spectrum analyzer" + (dev.has_analog_out ? ", signal generator" : "") + " over libdwf";
     gateGenerator(dev);
     setPill("done", DEVICES.length + " device(s)");
-    doCapture();   // first live capture on load
+    // Nothing is measured until Run or Single is pressed: opening the page must not touch the device.
+    msg("Press Single for one capture, or Run to keep capturing.");
     sel.addEventListener("change", () => {
       const chosen = DEVICES.find(d => d.index === deviceIndex());
-      if (chosen) { $("device-sub").textContent = chosen.name + " · serial " + chosen.serial; gateGenerator(chosen); stopContinuous(); doCapture(); }
+      if (chosen) { $("device-sub").textContent = chosen.name + " · serial " + chosen.serial; gateGenerator(chosen); stopContinuous(); }
     });
   } catch (e) {
     setPill("error", "error"); msg(e.message, true);

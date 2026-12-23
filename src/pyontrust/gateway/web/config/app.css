@@ -18,7 +18,7 @@ h1 { margin-bottom: 3px; font-size: 23px; line-height: 1.2; }
 .category-tab strong { font-size: 12px; }
 .category-tab small { margin-top: 2px; overflow: hidden; color: var(--fg-dim); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
 .category-tab b { min-width: 26px; padding: 3px 6px; border-radius: 999px; background: var(--bg3); color: var(--fg-dim); font-size: 9px; text-align: center; }
-.config-workspace { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0,1fr); min-height: 500px; height: calc(100vh - 186px); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+.config-workspace { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0,1fr); min-height: 300px; height: calc(100vh - 186px); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
 .config-list-pane { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr); border-right: 1px solid var(--border); }
 .list-toolbar { padding: 9px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg3) 65%, transparent); }
 /* Search field styling now comes from the shared .ui-search component (shell/ui-foundation.css). */

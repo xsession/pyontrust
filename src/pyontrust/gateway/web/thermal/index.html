@@ -45,6 +45,29 @@ header .status-pill.simulated    { background: color-mix(in srgb, var(--yellow) 
 .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
+/* Measure: the setup cards side by side, so the whole setup and Start are on one screen */
+/* Live: the setup on the left, the camera's picture in the middle with what is done on it, the readings on the right
+   and the temperatures over time along the bottom. What is compared is on one screen (as FLIR's and Optris' tools do). */
+.live-screen { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.live-screen .card { margin: 0; padding: 8px 10px; } .live-screen .card h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.live-setup, .live-centre, .live-readings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; min-width: 0; }
+.card-hint { margin: 0 0 6px; font-size: 12px; line-height: 1.4; color: var(--fg-dim); }
+#track-img-wrap { max-width: none !important; min-height: 120px; background: var(--bg3); border-radius: 4px; } #track-img:not([src]) { visibility: hidden; }
+.live-screen .form-row { gap: 6px 8px; margin-bottom: 6px; } .live-screen .form-group input, .live-screen .form-group select { min-width: 0; width: 100%; }
+.live-screen .snapshot-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+@media (min-width: 900px) {
+  .live-screen { grid-template-columns: 270px minmax(0, 1fr) 280px; grid-template-rows: auto auto; align-items: start; }
+  .live-setup { grid-column: 1; grid-row: 1 / 3; } .live-centre { grid-column: 2; grid-row: 1; } .live-readings { grid-column: 3; grid-row: 1; } .live-trend { grid-column: 2 / 4; grid-row: 2; }
+  .live-setup .form-row { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 900px) and (min-height: 560px) {
+  body { height: 100vh; overflow: hidden; } .container { height: 100%; max-width: none; padding: 8px 12px; display: flex; flex-direction: column; } .container > * { flex: none; }
+  .container > header { margin-bottom: 6px; padding-bottom: 6px; } .container > header h1 { font-size: 15px; } .tabs { margin-bottom: 6px; }
+  .container > .tab-panel.active { flex: 1 1 0; min-height: 0; overflow: auto; }
+  #tab-live.active { overflow: hidden; display: flex; flex-direction: column; } .live-screen { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr) clamp(130px, 26vh, 260px); align-items: stretch; }
+  .live-setup, .live-centre, .live-readings { min-height: 0; overflow: auto; max-height: 100%; } .live-trend { min-height: 0; } .live-trend .card { height: 100%; display: flex; flex-direction: column; }
+  #track-plot { flex: 1 1 0; min-height: 0; height: 0 !important; width: 100%; object-fit: contain; }
+}
 
 /* ── Cards ── */
 .card {
@@ -206,301 +229,255 @@ header .status-pill.simulated    { background: color-mix(in srgb, var(--yellow) 
 
 <!-- ═══ Tabs ═══ -->
 <div class="tabs">
-  <button class="tab-btn active" data-tab="measure">📐 Measure</button>
-  <button class="tab-btn" data-tab="live">📡 Live View</button>
-  <button class="tab-btn" data-tab="track">📈 Tracking</button>
-  <button class="tab-btn" data-tab="results">📊 Results</button>
-  <button class="tab-btn" data-tab="reports">📄 Reports</button>
+  <button class="tab-btn active" data-tab="live" title="Set up, watch the camera, track points and run a measurement">Live</button>
+  <button class="tab-btn" data-tab="results" title="The result of the last measurement">Results</button>
+  <button class="tab-btn" data-tab="reports" title="The reports saved so far">Reports</button>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════ -->
 <!--  TAB: Measure                                                      -->
 <!-- ══════════════════════════════════════════════════════════════════ -->
-<div class="tab-panel active" id="tab-measure">
-
-  <!-- Mode selection -->
-  <div class="card">
-    <h3>Measurement Mode</h3>
-    <div class="form-row">
-      <div class="form-group">
-        <label>Mode</label>
-        <select id="cfg-mode" onchange="updateModeUI()">
-          <option value="continuous">📈 Continuous Monitoring</option>
-          <option value="soak">🔥 Thermal Soak Test</option>
-          <option value="delta">Δ Delta Measurement</option>
-          <option value="gradient">🌊 Gradient Scan</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Camera</label>
-        <select id="cfg-camera-mode">
-          <option value="seek" selected>🔴 Seek Thermal (Hardware)</option>
-          <option value="simulated">🔵 Simulated</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Board ID</label>
-        <input id="cfg-board-id" value="DUT-001" placeholder="PCB identifier">
-      </div>
-    </div>
-  </div>
-
-  <!-- Timing -->
-  <div class="card">
-    <h3>⏱️ Timing</h3>
-    <div class="form-row">
-      <div class="form-group">
-        <label>Duration (s)</label>
-        <input id="cfg-duration" type="number" value="30" min="1" step="1">
-      </div>
-      <div class="form-group">
-        <label>Capture Interval (s)</label>
-        <input id="cfg-interval" type="number" value="0.5" min="0.1" step="0.1">
-      </div>
-      <div class="form-group">
-        <label>Warm-up Frames</label>
-        <input id="cfg-warmup" type="number" value="5" min="0" step="1">
-      </div>
-    </div>
-
-    <!-- Soak-specific -->
-    <div id="soak-opts" style="display:none">
-      <div class="form-row" style="margin-top:8px">
-        <div class="form-group">
-          <label>Stable Window (s)</label>
-          <input id="cfg-soak-window" type="number" value="10" min="1">
-        </div>
-        <div class="form-group">
-          <label>Stable Threshold (°C)</label>
-          <input id="cfg-soak-thresh" type="number" value="0.5" min="0.01" step="0.1">
-        </div>
-        <div class="form-group">
-          <label>Timeout (s)</label>
-          <input id="cfg-soak-timeout" type="number" value="300" min="10">
-        </div>
-      </div>
-    </div>
-
-    <!-- Delta-specific -->
-    <div id="delta-opts" style="display:none">
-      <div class="form-row" style="margin-top:8px">
-        <div class="form-group">
-          <label>Baseline Frames</label>
-          <input id="cfg-delta-baseline" type="number" value="10" min="1">
-        </div>
-        <div class="form-group">
-          <label>Stimulus Frames</label>
-          <input id="cfg-delta-stimulus" type="number" value="10" min="1">
-        </div>
-        <div class="form-group">
-          <label>Pause (s)</label>
-          <input id="cfg-delta-pause" type="number" value="5" min="0" step="0.5">
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Simulated camera options -->
-  <div class="card" id="sim-opts-card">
-    <h3>🔵 Simulated Camera Settings</h3>
-    <div class="form-row">
-      <div class="form-group">
-        <label>Base Temp (°C)</label>
-        <input id="cfg-sim-base" type="number" value="25" step="0.5">
-      </div>
-      <div class="form-group">
-        <label>Noise σ (°C)</label>
-        <input id="cfg-sim-noise" type="number" value="0.3" step="0.1" min="0">
-      </div>
-      <div class="form-group">
-        <label>Inject Hotspot</label>
-        <select id="cfg-sim-hotspot">
-          <option value="false">No</option>
-          <option value="true">Yes</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Hotspot Temp (°C)</label>
-        <input id="cfg-sim-hotspot-temp" type="number" value="85" step="1">
-      </div>
-    </div>
-  </div>
-
-  <!-- Limits -->
-  <div class="card">
-    <h3>🚧 Thermal Limits</h3>
-    <div class="form-row">
-      <div class="form-group">
-        <label>Global Max (°C)</label>
-        <input id="cfg-max-temp" type="number" value="85" step="1">
-      </div>
-      <div class="form-group">
-        <label>Max Gradient (°C/mm)</label>
-        <input id="cfg-max-gradient" type="number" value="0" step="0.1" min="0" title="0 = disabled">
-      </div>
-      <div class="form-group">
-        <label>Pixel Pitch (mm)</label>
-        <input id="cfg-pixel-pitch" type="number" value="0.17" step="0.01" min="0.01">
-      </div>
-    </div>
-  </div>
-
-  <!-- Zones -->
-  <div class="card">
-    <h3>🎯 Thermal Zones</h3>
-    <div class="zone-scroll" tabindex="0" aria-label="Thermal zone coordinate editor">
-      <div class="zone-header" aria-hidden="true">
-        <span>Name</span><span>X</span><span>Y</span><span>W</span><span>H</span>
-        <span>Warn°C</span><span>Max°C</span><span></span>
-      </div>
-      <div class="zone-list" id="zone-list"></div>
-    </div>
-    <button class="btn btn-secondary" onclick="addZone()" style="margin-top:6px">+ Add Zone</button>
-  </div>
-
-  <!-- Start / Stop -->
-  <div class="card" id="run-card">
-    <div class="btn-bar">
-      <button class="btn btn-primary" id="btn-start" onclick="startMeasurement()">▶ Start Measurement</button>
-      <button class="btn btn-danger"  id="btn-stop"  onclick="stopMeasurement()" disabled>■ Stop</button>
-    </div>
-
-    <!-- Progress -->
-    <div id="progress-section" style="display:none; margin-top:14px;">
-      <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--fg-dim);">
-        <span id="prog-text">Frame 0 / 0</span>
-        <span id="prog-elapsed">0.0s</span>
-      </div>
-      <div class="progress-bar"><div class="fill" id="prog-fill" style="width:0%"></div></div>
-      <div class="stats-grid" id="live-stats"></div>
-    </div>
-  </div>
-</div>
-
-<!-- ══════════════════════════════════════════════════════════════════ -->
-<!--  TAB: Live View                                                    -->
-<!-- ══════════════════════════════════════════════════════════════════ -->
-<div class="tab-panel" id="tab-live">
-  <div class="card">
-    <h3>📺 Live Stream</h3>
-    <p style="font-size:12px; color:var(--fg-dim); margin-bottom:10px;">
-      Continuous view from the Seek Thermal camera — updates every ~3 s while this tab is open.
-    </p>
-    <div style="max-width:640px;">
-      <img id="live-stream-img" alt="" style="width:100%; display:block; border-radius:4px;" onerror="this.hidden = true; document.getElementById('live-stream-meta').textContent = 'No camera answers, so there is no stream. Capture Frame below works with the simulated camera.';" onload="this.hidden = false;">
-    </div>
-    <p id="live-stream-meta" style="font-size:11px; color:var(--fg-dim); margin-top:6px;"></p>
-  </div>
-
-  <div class="card">
-    <h3>📡 Single Frame Capture</h3>
-    <p style="font-size:12px; color:var(--fg-dim); margin-bottom:10px;">
-      Capture a single thermal frame from the camera and view instant analysis.
-    </p>
-    <div class="form-row">
-      <div class="form-group">
-        <label>Camera</label>
-        <select id="live-camera-mode">
-          <option value="seek" selected>🔴 Seek Thermal (real camera)</option>
-          <option value="simulated">🔵 Simulated</option>
-        </select>
-      </div>
-    </div>
-    <button class="btn btn-primary" id="btn-capture" onclick="captureSingle()">📸 Capture Frame</button>
-  </div>
-
-  <div class="card">
-    <h3>🎯 Calibration (one-point reference)</h3>
-    <p style="font-size:12px; color:var(--fg-dim); margin-bottom:10px;">
-      The Seek Compact reports raw sensor counts, so absolute temperatures are estimates.
-      Aim the camera at something of known temperature (e.g. a wall you know is ~24&nbsp;°C),
-      enter that value below and press Calibrate — all readings are then shifted so the frame
-      median matches your reference. The offset persists across restarts and applies to every
-      consumer (this dashboard, FlowLab blocks).
-    </p>
-    <div class="form-row">
-      <div class="form-group">
-        <label>Reference temperature (°C)</label>
-        <input type="number" id="cal-ref-c" value="24" step="0.1" min="-60" max="400">
-      </div>
-    </div>
-    <div class="btn-bar">
-      <button class="btn btn-primary" id="btn-calibrate" onclick="applyCalibration()">🎯 Calibrate</button>
-      <button class="btn btn-secondary" id="btn-cal-clear" onclick="clearCalibration()">↺ Reset offset</button>
-    </div>
-    <p id="cal-status" style="font-size:12px; margin-top:8px;"></p>
-  </div>
-
-  <div id="live-result" style="display:none;">
-    <div class="card">
-      <h3>Thermal picture <span id="heat-meta" style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--fg-dim)"></span></h3>
-      <div class="heat-wrap">
-        <canvas id="heat-canvas" role="img" aria-label="The thermal frame as a picture: brighter is warmer"></canvas>
-        <div class="heat-scale"><span id="heat-max"></span><i></i><span id="heat-min"></span></div>
-      </div>
-      <p class="heat-read" id="heat-read">Move the pointer over the picture to read a temperature. Boxes are the zones, the cross is the hottest pixel.</p>
-    </div>
-    <div class="snapshot-grid">
+<div class="tab-panel active" id="tab-live">
+  <div class="live-screen">
+    <aside class="live-setup" aria-label="Setup">
       <div class="card">
-        <h3>Frame Data</h3>
-        <div class="stats-grid" id="live-frame-stats"></div>
+        <h3>Measurement Mode</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Mode</label>
+            <select id="cfg-mode" onchange="updateModeUI()">
+              <option value="continuous">📈 Continuous Monitoring</option>
+              <option value="soak">🔥 Thermal Soak Test</option>
+              <option value="delta">Δ Delta Measurement</option>
+              <option value="gradient">🌊 Gradient Scan</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Camera</label>
+            <select id="cfg-camera-mode">
+              <option value="seek" selected>🔴 Seek Thermal (Hardware)</option>
+              <option value="simulated">🔵 Simulated</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Board ID</label>
+            <input id="cfg-board-id" value="DUT-001" placeholder="PCB identifier">
+          </div>
+        </div>
       </div>
       <div class="card">
-        <h3>Zone Readings</h3>
-        <div id="live-zone-readings"></div>
+        <h3>⏱️ Timing</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Duration (s)</label>
+            <input id="cfg-duration" type="number" value="30" min="1" step="1">
+          </div>
+          <div class="form-group">
+            <label>Capture Interval (s)</label>
+            <input id="cfg-interval" type="number" value="0.5" min="0.1" step="0.1">
+          </div>
+          <div class="form-group">
+            <label>Warm-up Frames</label>
+            <input id="cfg-warmup" type="number" value="5" min="0" step="1">
+          </div>
+        </div>
+
+        <!-- Soak-specific -->
+        <div id="soak-opts" style="display:none">
+          <div class="form-row" style="margin-top:8px">
+            <div class="form-group">
+              <label>Stable Window (s)</label>
+              <input id="cfg-soak-window" type="number" value="10" min="1">
+            </div>
+            <div class="form-group">
+              <label>Stable Threshold (°C)</label>
+              <input id="cfg-soak-thresh" type="number" value="0.5" min="0.01" step="0.1">
+            </div>
+            <div class="form-group">
+              <label>Timeout (s)</label>
+              <input id="cfg-soak-timeout" type="number" value="300" min="10">
+            </div>
+          </div>
+        </div>
+
+        <!-- Delta-specific -->
+        <div id="delta-opts" style="display:none">
+          <div class="form-row" style="margin-top:8px">
+            <div class="form-group">
+              <label>Baseline Frames</label>
+              <input id="cfg-delta-baseline" type="number" value="10" min="1">
+            </div>
+            <div class="form-group">
+              <label>Stimulus Frames</label>
+              <input id="cfg-delta-stimulus" type="number" value="10" min="1">
+            </div>
+            <div class="form-group">
+              <label>Pause (s)</label>
+              <input id="cfg-delta-pause" type="number" value="5" min="0" step="0.5">
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
-  </div>
-</div>
-
-<!-- ══════════════════════════════════════════════════════════════════ -->
-<!--  TAB: Tracking (long-term change following)                        -->
-<!-- ══════════════════════════════════════════════════════════════════ -->
-<div class="tab-panel" id="tab-track">
-  <div class="card">
-    <h3>📈 Long-Term Thermal Tracking</h3>
-    <p style="font-size:12px; color:var(--fg-dim); margin-bottom:10px;">
-      Inspect electronics prototypes over time: <strong>click</strong> the live image to add a point,
-      or <strong>drag</strong> to draw a patch around a component. Then start tracking — each selection's
-      temperature is recorded continuously (failure detection / thermal-fluctuation logging).
-      The CSV log is written incrementally, so nothing is lost if you stop early.
-    </p>
-    <div class="form-row" style="align-items:flex-end; gap:10px;">
-      <div class="form-group">
-        <label>Sampling interval (s)</label>
-        <input type="number" id="track-interval" value="1.0" step="0.5" min="0.5" max="30">
+      <div class="card" id="sim-opts-card">
+        <h3>🔵 Simulated Camera Settings</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Base Temp (°C)</label>
+            <input id="cfg-sim-base" type="number" value="25" step="0.5">
+          </div>
+          <div class="form-group">
+            <label>Noise σ (°C)</label>
+            <input id="cfg-sim-noise" type="number" value="0.3" step="0.1" min="0">
+          </div>
+          <div class="form-group">
+            <label>Inject Hotspot</label>
+            <select id="cfg-sim-hotspot">
+              <option value="false">No</option>
+              <option value="true">Yes</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Hotspot Temp (°C)</label>
+            <input id="cfg-sim-hotspot-temp" type="number" value="85" step="1">
+          </div>
+        </div>
       </div>
-      <button class="btn btn-primary" id="btn-track-start" onclick="trackingStart()">▶ Start Tracking</button>
-      <button class="btn btn-danger" id="btn-track-stop" onclick="trackingStop()" disabled>⏹ Stop</button>
-      <a class="btn btn-secondary" id="track-csv-link" href="/thermal/api/tracking/export.csv" target="_blank" style="display:none; text-decoration:none;">⬇ Download CSV</a>
-    </div>
-    <p id="track-status-line" style="font-size:12px; margin-top:8px;"></p>
-  </div>
-
-  <div class="snapshot-grid">
-    <div class="card">
-      <h3>🎯 Live Image — click = point, drag = patch</h3>
-      <div id="track-img-wrap" style="position:relative; width:100%; max-width:640px; cursor:crosshair;">
-        <img id="track-img" alt="live thermal frame" style="width:100%; display:block; border-radius:4px;">
-        <canvas id="track-overlay" style="position:absolute; left:0; top:0;"></canvas>
+      <div class="card">
+        <h3>🚧 Thermal Limits</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Global Max (°C)</label>
+            <input id="cfg-max-temp" type="number" value="85" step="1">
+          </div>
+          <div class="form-group">
+            <label>Max Gradient (°C/mm)</label>
+            <input id="cfg-max-gradient" type="number" value="0" step="0.1" min="0" title="0 = disabled">
+          </div>
+          <div class="form-group">
+            <label>Pixel Pitch (mm)</label>
+            <input id="cfg-pixel-pitch" type="number" value="0.17" step="0.01" min="0.01">
+          </div>
+        </div>
       </div>
-      <p id="track-frame-meta" style="font-size:11px; color:var(--fg-dim); margin-top:6px;"></p>
-    </div>
+      <div class="card">
+        <h3>🎯 Thermal Zones</h3>
+        <div class="zone-scroll" tabindex="0" aria-label="Thermal zone coordinate editor">
+          <div class="zone-header" aria-hidden="true">
+            <span>Name</span><span>X</span><span>Y</span><span>W</span><span>H</span>
+            <span>Warn°C</span><span>Max°C</span><span></span>
+          </div>
+          <div class="zone-list" id="zone-list"></div>
+        </div>
+        <button class="btn btn-secondary" onclick="addZone()" style="margin-top:6px">+ Add Zone</button>
+      </div>
+      <div class="card">
+        <h3>Calibration</h3>
+        <p class="card-hint" title="The Seek Compact reports raw sensor counts, so absolute temperatures are estimates. The offset persists across restarts and applies to every consumer (this dashboard, FlowLab blocks).">Aim the camera at something of known temperature, enter it and press Calibrate: every reading is shifted to match.</p>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Reference temperature (°C)</label>
+            <input type="number" id="cal-ref-c" value="24" step="0.1" min="-60" max="400">
+          </div>
+        </div>
+        <div class="btn-bar">
+          <button class="btn btn-primary" id="btn-calibrate" onclick="applyCalibration()">🎯 Calibrate</button>
+          <button class="btn btn-secondary" id="btn-cal-clear" onclick="clearCalibration()">↺ Reset offset</button>
+        </div>
+        <p id="cal-status" style="font-size:12px; margin-top:8px;"></p>
+      </div>
+    </aside>
+    <section class="live-centre" aria-label="Live image">
+      <div class="card">
+        <h3>Live image
+            <button class="btn btn-primary" id="btn-live-view" type="button" onclick="toggleLiveView()" title="Read the camera every two seconds and show its picture here. Nothing is read from it before">▶ Live view</button></h3>
+          <p id="live-idle" class="card-hint">The camera is not being read. Press <b>Live view</b> to see its picture; then click or drag on it to mark what to track.</p>
+        <div id="track-img-wrap" style="position:relative; width:100%; max-width:640px; cursor:crosshair;">
+          <img id="track-img" alt="live thermal frame" style="width:100%; display:block; border-radius:4px;">
+          <canvas id="track-overlay" style="position:absolute; left:0; top:0;"></canvas>
+        </div>
+        <p id="track-frame-meta" style="font-size:11px; color:var(--fg-dim); margin-top:6px;"></p>
+      </div>
+      <div class="card">
+        <h3>Track points and patches over time</h3>
+        <p class="card-hint">Click the image for a point, drag for a patch around a part; then <b>Start Tracking</b> records the temperature of each.</p>
+        <div class="form-row" style="align-items:flex-end; gap:10px;">
+          <div class="form-group">
+            <label>Sampling interval (s)</label>
+            <input type="number" id="track-interval" value="1.0" step="0.5" min="0.5" max="30">
+          </div>
+          <button class="btn btn-primary" id="btn-track-start" onclick="trackingStart()">▶ Start Tracking</button>
+          <button class="btn btn-danger" id="btn-track-stop" onclick="trackingStop()" disabled>⏹ Stop</button>
+          <a class="btn btn-secondary" id="track-csv-link" href="/thermal/api/tracking/export.csv" target="_blank" style="display:none; text-decoration:none;">⬇ Download CSV</a>
+        </div>
+        <p id="track-status-line" style="font-size:12px; margin-top:8px;"></p>
+      </div>
+      <div class="card">
+        <h3>One frame, analysed</h3>
 
-    <div class="card">
-      <h3>📌 Selections</h3>
-      <div id="track-sel-list"><p style="color:var(--fg-dim); font-size:12px;">No selections yet — click or drag on the image.</p></div>
-    </div>
-  </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Camera</label>
+            <select id="live-camera-mode">
+              <option value="seek" selected>🔴 Seek Thermal (real camera)</option>
+              <option value="simulated">🔵 Simulated</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-primary" id="btn-capture" onclick="captureSingle()">📸 Capture Frame</button>
+      </div>
+      <div id="live-result" style="display:none;">
+        <div class="card">
+          <h3>Thermal picture <span id="heat-meta" style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--fg-dim)"></span></h3>
+          <div class="heat-wrap">
+            <canvas id="heat-canvas" role="img" aria-label="The thermal frame as a picture: brighter is warmer"></canvas>
+            <div class="heat-scale"><span id="heat-max"></span><i></i><span id="heat-min"></span></div>
+          </div>
+          <p class="heat-read" id="heat-read">Move the pointer over the picture to read a temperature. Boxes are the zones, the cross is the hottest pixel.</p>
+        </div>
+        <div class="snapshot-grid">
+          <div class="card">
+            <h3>Frame Data</h3>
+            <div class="stats-grid" id="live-frame-stats"></div>
+          </div>
+          <div class="card">
+            <h3>Zone Readings</h3>
+            <div id="live-zone-readings"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <aside class="live-readings" aria-label="Readings">
+      <div class="card" id="run-card">
+        <div class="btn-bar">
+          <button class="btn btn-primary" id="btn-start" onclick="startMeasurement()">▶ Start Measurement</button>
+          <button class="btn btn-danger"  id="btn-stop"  onclick="stopMeasurement()" disabled>■ Stop</button>
+        </div>
 
-  <div class="card">
-    <h3>📊 Temperature vs Time</h3>
-    <canvas id="track-plot" width="1200" height="340" style="width:100%; height:auto;"></canvas>
-  </div>
-
-  <div class="card">
-    <h3>📶 Latest Values (bar view)</h3>
-    <div id="track-bars"><p style="color:var(--fg-dim); font-size:12px;">Start tracking to see live values.</p></div>
+        <!-- Progress -->
+        <div id="progress-section" style="display:none; margin-top:14px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--fg-dim);">
+            <span id="prog-text">Frame 0 / 0</span>
+            <span id="prog-elapsed">0.0s</span>
+          </div>
+          <div class="progress-bar"><div class="fill" id="prog-fill" style="width:0%"></div></div>
+          <div class="stats-grid" id="live-stats"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>📌 Selections</h3>
+        <div id="track-sel-list"><p style="color:var(--fg-dim); font-size:12px;">No selections yet — click or drag on the image.</p></div>
+      </div>
+      <div class="card">
+        <h3>📶 Latest Values (bar view)</h3>
+        <div id="track-bars"><p style="color:var(--fg-dim); font-size:12px;">Start tracking to see live values.</p></div>
+      </div>
+    </aside>
+    <section class="live-trend" aria-label="Temperature over time">
+      <div class="card">
+        <h3>📊 Temperature vs Time</h3>
+        <canvas id="track-plot" width="1200" height="340" style="width:100%; height:auto;"></canvas>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -669,7 +646,7 @@ async function refreshStatus() {
         document.getElementById('live-camera-mode').value = 'simulated';
         choseSimulated = true;
         showSimulatedSettings();
-        document.getElementById('live-stream-meta').textContent = 'No camera is connected, so there is no stream. Capture Frame below works with the simulated camera.';
+        document.getElementById('track-frame-meta').textContent = 'No camera is connected, so there is no live picture. Capture Frame below works with the simulated camera.';
         notify('No thermal camera is connected, so the simulated one is chosen. Plug in a Seek camera and press Refresh status to measure for real.', false);
       }
     } else {
@@ -952,9 +929,18 @@ let trackFrameMeta = null;   // {width, height} native resolution of last loaded
 let trackPollTimer = null;   // status polling while running
 let trackFrameTimer = null;  // live-image polling while tab visible
 
+// The camera is read only while Live view is on. It is switched on by its button, never by opening the page, and it
+// goes off when another tab is opened.
+function showLiveView(on) {
+  const button = document.getElementById('btn-live-view');
+  if (button) { button.textContent = on ? '■ Stop live view' : '▶ Live view'; button.classList.toggle('btn-danger', on); button.classList.toggle('btn-primary', !on); }
+  const idle = document.getElementById('live-idle');
+  if (idle) idle.hidden = on;
+  if (on) startTrackFramePolling(); else stopTrackFramePolling();
+}
+function toggleLiveView() { showLiveView(!trackFrameTimer); }
 function onTrackTabChange(tab) {
-  if (tab === 'track' || tab === 'live') startTrackFramePolling();
-  else stopTrackFramePolling();
+  if (tab !== 'live') showLiveView(false);
 }
 
 async function pollTrackFrame() {
@@ -977,12 +963,6 @@ async function pollTrackFrame() {
     }
 
     // Live View tab stream panel
-    const limg = document.getElementById('live-stream-img');
-    if (limg) {
-      limg.src = src;
-      const lm = document.getElementById('live-stream-meta');
-      if (lm) lm.textContent = metaText + ' · updated ' + new Date().toLocaleTimeString();
-    }
   } catch (e) { /* transient — ignore */ }
 }
 
@@ -1380,7 +1360,8 @@ async function loadReports() {
 /* ═══════════════════════════════════════════════════════════════════
  *  Init
  * ═══════════════════════════════════════════════════════════════════ */
-refreshStatus().then(() => { showSimulatedSettings(); captureSingle(); });   // a frame at once, from the camera that is there
+// A frame at once only from the simulated camera: a real camera is read when Live view or Capture Frame is pressed.
+refreshStatus().then(() => { showSimulatedSettings(); if (document.getElementById('live-camera-mode').value === 'simulated') captureSingle(); });
 </script>
   <script src="/static/shell/ui-foundation.js"></script>
 </body>

@@ -204,3 +204,33 @@ def test_every_page_takes_the_look_of_a_host() -> None:
     rules = [line for line in sheet.splitlines() if line.rstrip().endswith("{") and not line.startswith(("@", " *", "/*"))]
     # the one rule without the mark gives fallbacks with no weight, which change nothing a page names itself
     assert rules and all('[data-host="embeddyn"]' in rule or rule.startswith(":where(:root)") for rule in rules)
+
+
+def test_no_page_measures_before_a_click() -> None:
+    """Opening a page must not touch an instrument: a capture or a live feed starts with its button."""
+    import re
+
+    waveforms = (WEB_ROOT / "waveforms" / "index.html").read_text(encoding="utf-8")
+    start = waveforms[waveforms.index("async function init() {"):waveforms.index('$("run-btn").addEventListener')]
+    assert "doCapture(" not in start and "startContinuous(" not in start
+
+    plotter = (WEB_ROOT / "csv" / "app.js").read_text(encoding="utf-8")
+    start = re.search(r"async function init\(\) \{.*?\n\}", plotter, re.S).group(0)
+    assert "startLiveFeed(" not in start and "live/start" not in start
+    assert "Start live</button>" in (WEB_ROOT / "csv" / "index.html").read_text(encoding="utf-8")
+
+    thermal = (WEB_ROOT / "thermal" / "index.html").read_text(encoding="utf-8")
+    switched = thermal[thermal.index("function onTrackTabChange(tab) {"):thermal.index("async function pollTrackFrame()")]
+    assert "startTrackFramePolling" not in switched, "opening a tab must not start reading the camera"
+    assert "=== 'simulated') captureSingle()" in thermal, "only the simulated camera gives a frame by itself"
+
+
+def test_thermal_live_screen_holds_what_is_compared() -> None:
+    """Setup, the live image, the readings and the trend are one screen; tabs are left for separate jobs."""
+    import re
+
+    thermal = (WEB_ROOT / "thermal" / "index.html").read_text(encoding="utf-8")
+    assert re.findall(r'class="tab-btn[^"]*" data-tab="(\w+)"', thermal) == ["live", "results", "reports"]
+    live = thermal[thermal.index('id="tab-live"'):thermal.index('id="tab-results"')]
+    for needed in ("cfg-mode", "btn-start", "btn-live-view", "track-img", "track-sel-list", "track-plot", "btn-capture", "btn-calibrate", "live-zone-readings"):
+        assert f'id="{needed}"' in live, needed

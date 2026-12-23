@@ -95,6 +95,8 @@ def render_plot_scene_image(
     triggers: Iterable[BrowserTriggerScene] | None = None,
     y_limits: tuple[float | None, float | None] | None = None,
     show_triggers: bool = True,
+    spans: list[dict] | None = None,
+    meta: dict | None = None,
 ) -> bytes:
     fmt = str(fmt or "png").strip().lower()
     if fmt not in ("png", "svg"):
@@ -112,11 +114,33 @@ def render_plot_scene_image(
         y_limits=y_limits,
         show_triggers=show_triggers,
     )
+    _draw_spans(ax, spans)
 
     fig.tight_layout()
+    _axes_meta(fig, [ax], meta)
     buf = io.BytesIO()
-    fig.savefig(buf, format=fmt, dpi=100, bbox_inches="tight")
+    fig.savefig(buf, format=fmt, dpi=100)        # not cropped: a place in the picture must stay a place in the data
     return buf.getvalue()
+
+
+def _draw_spans(ax, spans: list[dict] | None) -> None:
+    """The selections, as shaded stretches of the X axis."""
+    if not ax.axison:
+        return
+    for item in list(spans or []):
+        for lo, hi in list(item.get("ranges") or []):
+            ax.axvspan(lo, hi, color=str(item.get("color") or "#e45756"), alpha=0.2, linewidth=0)
+
+
+def _axes_meta(fig, axes: list, meta: dict | None) -> None:
+    """Where the plot area lies in the picture and what it spans: what the page needs to turn a drag into values."""
+    if meta is None or not axes or not axes[0].axison:
+        return
+    fig.canvas.draw()
+    first, last = axes[0].get_position(), axes[-1].get_position()
+    meta.update({"left": float(first.x0), "right": float(first.x1), "top": float(1.0 - first.y1), "bottom": float(1.0 - last.y0),
+                 "xlim": [float(v) for v in axes[0].get_xlim()], "ylim": [float(v) for v in axes[0].get_ylim()],
+                 "xlog": axes[0].get_xscale() == "log", "ylog": axes[0].get_yscale() == "log", "panels": len(axes)})
 
 
 def _render_plot_scene_axis(
@@ -233,6 +257,7 @@ def render_panel_payload_image(
     fmt: str = "png",
     width: int = 1200,
     height: int = 700,
+    meta: dict | None = None,
 ) -> bytes:
     fmt = str(fmt or "png").strip().lower()
     if fmt not in ("png", "svg"):
@@ -240,16 +265,30 @@ def render_panel_payload_image(
 
     fig = Figure(figsize=(max(2, width / 100), max(2, height / 100)), dpi=100)
     FigureCanvas(fig)
-    ax = fig.add_subplot(1, 1, 1)
-
+    drawn_axes: list = []
     title = str((payload or {}).get("title") or "CSV Plotter")
-    _render_panel_payload_axis(ax, payload)
-    if ax.axison:
-        ax.set_title(title)
+    panels = [item for item in list((payload or {}).get("panels") or []) if isinstance(item, dict)]
+    if panels:                                   # stacked plots over one X axis (gain, phase, coherence)
+        axes = fig.subplots(len(panels), 1, sharex=True, squeeze=False)
+        for index, panel in enumerate(panels):
+            _render_panel_payload_axis(axes[index][0], panel)
+            if index < len(panels) - 1:
+                axes[index][0].set_xlabel("")
+        axes[0][0].set_title(title)
+        drawn_axes = [row[0] for row in axes]
+    else:
+        ax = fig.add_subplot(1, 1, 1)
+        _render_panel_payload_axis(ax, payload)
+        if ax.axison:
+            ax.set_title(title)
+        drawn_axes = [ax]
+    for ax in drawn_axes:
+        _draw_spans(ax, (payload or {}).get("spans"))
 
     fig.tight_layout()
+    _axes_meta(fig, drawn_axes, meta)
     buf = io.BytesIO()
-    fig.savefig(buf, format=fmt, dpi=100, bbox_inches="tight")
+    fig.savefig(buf, format=fmt, dpi=100)        # not cropped: a place in the picture must stay a place in the data
     return buf.getvalue()
 
 
@@ -310,6 +349,8 @@ def _render_panel_payload_axis(ax, payload: dict) -> None:
         _render_detector_payload(ax, payload)
     elif kind == "stats":
         _render_stats_payload(ax, payload)
+    elif kind == "analysis":
+        _render_analysis_payload(ax, payload)
     else:
         ax.text(0.5, 0.5, "No plot data available", ha="center", va="center")
         ax.set_axis_off()
@@ -434,3 +475,122 @@ def _render_detector_payload(ax, payload: dict) -> None:
             ax.text(col_index, row_index, text, ha="center", va="center", fontsize=8, color="white")
     ax.set_xlabel("Column")
     ax.set_ylabel("Row")
+
+def _render_analysis_payload(ax, payload: dict) -> None:
+    """A payload of csv_plotter/analysis_tools.py: lines, dots, bands, a heat map or boxes, with marks and limit lines."""
+    payload = payload or {}
+    panels = [item for item in list(payload.get("panels") or []) if isinstance(item, dict)]
+    if panels:                                   # one axis only (the combined export): the first of the stacked plots
+        _render_analysis_payload(ax, panels[0])
+        return
+    if payload.get("error") and not payload.get("series"):
+        ax.text(0.5, 0.5, str(payload.get("error")), ha="center", va="center", wrap=True, fontsize=10, color="#b71c1c")
+        ax.set_axis_off()
+        return
+
+    heat = payload.get("heatmap")
+    boxes = list(payload.get("boxes") or [])
+    drawn = False
+    if isinstance(heat, dict) and heat.get("z"):
+        z = np.asarray(heat.get("z"), dtype=float)
+        extent = heat.get("extent")
+        image = ax.imshow(z, aspect="auto", origin="upper", interpolation="nearest", cmap=str(heat.get("cmap") or "viridis"),
+                          vmin=heat.get("vmin"), vmax=heat.get("vmax"), extent=list(extent) if extent else None)
+        ax.figure.colorbar(image, ax=ax, fraction=0.046, pad=0.02, label=str(heat.get("label") or ""))
+        x_ticks, y_ticks = list(heat.get("xTicks") or []), list(heat.get("yTicks") or [])
+        if x_ticks:
+            ax.set_xticks(range(len(x_ticks)))
+            ax.set_xticklabels([str(t)[:18] for t in x_ticks], rotation=45, ha="right", fontsize=8)
+        if y_ticks and heat.get("rowBands") and extent:
+            rows = len(y_ticks)
+            ax.set_yticks([extent[3] - (extent[3] - extent[2]) * (i + 0.5) / rows for i in range(rows)])
+            ax.set_yticklabels([str(t)[:18] for t in y_ticks], fontsize=8)
+        elif y_ticks:
+            ax.set_yticks(range(len(y_ticks)))
+            ax.set_yticklabels([str(t)[:18] for t in y_ticks], fontsize=8)
+        if heat.get("annotate") and z.ndim == 2:
+            for (row, col), value in np.ndenumerate(z):
+                ax.text(col, row, f"{value:.2f}", ha="center", va="center", fontsize=8, color="black" if abs(value) < 0.6 else "white")
+        drawn = True
+    elif boxes:
+        stats = [{"label": str(b.get("label") or "")[:18], "whislo": b.get("min"), "q1": b.get("q1"), "med": b.get("med"), "q3": b.get("q3"), "whishi": b.get("max"),
+                  "mean": b.get("mean"), "fliers": []} for b in boxes if b.get("med") is not None]
+        if stats:
+            ax.bxp(stats, showmeans=True, patch_artist=True, boxprops={"facecolor": "#cfe3f7"}, medianprops={"color": "#c62828"})
+            ax.tick_params(axis="x", labelrotation=30, labelsize=8)
+            drawn = True
+
+    right = None
+    for index, item in enumerate(list(payload.get("series") or [])):
+        x = pd.to_numeric(pd.Series(item.get("x") or []), errors="coerce").to_numpy(dtype=float)
+        y = pd.to_numeric(pd.Series(item.get("y") or []), errors="coerce").to_numpy(dtype=float)
+        count = min(x.size, y.size)
+        if count == 0:
+            continue
+        x, y = x[:count], y[:count]
+        target = ax
+        if str(item.get("axis") or "left") == "right":
+            right = right or ax.twinx()
+            target = right
+        color = str(item["hex"]) if item.get("hex") else _PANEL_SERIES_COLORS[(int(item["color"]) if item.get("color") is not None else index) % len(_PANEL_SERIES_COLORS)]
+        label = str(item.get("label") or f"Series {index + 1}")
+        alpha = float(item.get("alpha") or 1.0)
+        style = str(item.get("style") or "line")
+        if style == "markers":
+            target.plot(x, y, linestyle="none", marker=".", markersize=5.5 if item.get("hex") else 3.5, alpha=0.95 if item.get("hex") else min(alpha, 0.7), color=color, label=label,
+                        zorder=4 if item.get("hex") else 2)
+        elif style == "step":
+            target.step(x, y, where="post", linewidth=1.3, alpha=alpha, color=color, label=label)
+        else:
+            target.plot(x, y, linewidth=1.3, alpha=alpha, color=color, label=label)
+        band = item.get("band")
+        if isinstance(band, (list, tuple)) and len(band) == 2:
+            low = pd.to_numeric(pd.Series(band[0]), errors="coerce").to_numpy(dtype=float)[:count]
+            high = pd.to_numeric(pd.Series(band[1]), errors="coerce").to_numpy(dtype=float)[:count]
+            if low.size == count and high.size == count:
+                target.fill_between(x, low, high, color=color, alpha=0.18, linewidth=0)
+        drawn = True
+
+    marks = [m for m in list(payload.get("markers") or []) if m.get("x") is not None and m.get("y") is not None]
+    if marks:
+        ax.plot([m["x"] for m in marks], [m["y"] for m in marks], linestyle="none", marker="v", markersize=6, color="#c62828", label="_marks")
+        for mark in marks[:40]:
+            if mark.get("label"):
+                ax.annotate(str(mark["label"]), (mark["x"], mark["y"]), textcoords="offset points", xytext=(0, 6), ha="center", fontsize=8, color="#c62828")
+    for line in list(payload.get("hlines") or []):
+        if line.get("y") is None:
+            continue
+        ax.axhline(float(line["y"]), color="#616161", linestyle="--", linewidth=0.9)
+        if line.get("label"):
+            ax.annotate(str(line["label"]), (1.0, float(line["y"])), xycoords=("axes fraction", "data"), xytext=(-4, 3), textcoords="offset points", ha="right", fontsize=8, color="#424242")
+    for number, line in enumerate(list(payload.get("vlines") or [])):
+        if line.get("x") is None:
+            continue
+        ax.axvline(float(line["x"]), color="#616161", linestyle=":", linewidth=0.9)
+        if line.get("label"):                    # each a line lower than the last: marks that lie close stay readable
+            ax.annotate(str(line["label"]), (float(line["x"]), 1.0), xycoords=("data", "axes fraction"), xytext=(3, -10 - 10 * (number % 4)), textcoords="offset points", fontsize=8, color="#424242")
+    ticks = payload.get("xTickLabels")
+    if isinstance(ticks, dict) and ticks.get("positions"):
+        ax.set_xticks(list(ticks["positions"]))
+        ax.set_xticklabels([str(t)[:20] for t in ticks.get("labels") or []], rotation=45 if len(ticks["positions"]) > 6 else 0, ha="right" if len(ticks["positions"]) > 6 else "center", fontsize=8)
+
+    if not drawn:
+        ax.text(0.5, 0.5, str(payload.get("error") or payload.get("note") or "Nothing to draw: pick signals for this plot"), ha="center", va="center", wrap=True)
+        ax.set_axis_off()
+        return
+    if payload.get("xLog"):
+        ax.set_xscale("log")
+    if payload.get("yLog"):
+        ax.set_yscale("log")
+    if payload.get("xLabel"):
+        ax.set_xlabel(str(payload["xLabel"]))
+    if payload.get("yLabel"):
+        ax.set_ylabel(str(payload["yLabel"]))
+    if not heat and not boxes:
+        ax.grid(True, which="both" if payload.get("xLog") or payload.get("yLog") else "major", alpha=0.25, linewidth=0.6)
+        handles, labels = ax.get_legend_handles_labels()
+        if right is not None:
+            more_handles, more_labels = right.get_legend_handles_labels()
+            handles, labels = handles + more_handles, labels + more_labels
+        if 1 < len(labels) <= 12:
+            ax.legend(handles, labels, loc="best", fontsize=8)

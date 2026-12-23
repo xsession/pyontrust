@@ -25,13 +25,13 @@
 
     <section class="toolbar card">
       <label>
-        <span>Signal file</span>
-        <input id="file-path-input" type="text" placeholder="C:\\data\\capture.csv">
+        <span>File</span>
+        <input id="file-path-input" type="text" placeholder="/path/to/capture.csv">
       </label>
       <button id="load-file-btn" class="btn btn-accent" type="button">Load file</button>
       <label>
-        <span>Folder</span>
-        <input id="folder-path-input" type="text" placeholder="C:\\data\\runs">
+        <span title="Load newest opens the newest file of this folder">Folder</span>
+        <input id="folder-path-input" type="text" placeholder="/path/to/a/folder">
       </label>
       <button id="load-folder-btn" class="btn" type="button">Load newest</button>
       <span style="width:1px; align-self:stretch; background:#45475a; margin:0 8px;" aria-hidden="true"></span>
@@ -59,7 +59,7 @@
         <span>Rate (ms)</span>
         <input id="live-rate" type="number" min="100" step="50" value="500" style="width:72px">
       </label>
-      <button id="live-toggle-btn" class="btn btn-accent" type="button">⏹ Stop live</button>
+      <button id="live-toggle-btn" class="btn btn-accent" type="button" title="Read the chosen sensor now and plot it as it comes">▶ Start live</button>
       <div class="status-pill" id="dataset-pill">No file loaded</div>
     </section>
 
@@ -67,7 +67,7 @@
       <div id="health-card" class="config-health-card ok">
         <div class="config-health-head">
           <div>
-            <div class="config-health-title">Configuration Health</div>
+            <div class="config-health-title">Plot status</div>
             <div id="health-copy" class="config-health-copy">Load a signal file to activate subplot analysis and exports.</div>
           </div>
           <div id="health-pill" class="config-health-pill ok">Idle</div>
@@ -96,9 +96,10 @@
     </section>
 
     <main class="workspace-grid">
+      <div class="source-column">
       <aside class="card browser-panel">
         <div class="section-head">
-          <h2>Browser</h2>
+          <h2>Files</h2>
           <button id="browse-up-btn" class="btn" type="button">Up</button>
         </div>
         <div class="browser-path-row">
@@ -106,7 +107,7 @@
           <button id="open-root-btn" class="btn" type="button">Open</button>
         </div>
         <div class="browser-path-row">
-          <label class="sr-only" for="browser-path-input">Browser path</label><input id="browser-path-input" type="text" placeholder="Browse path">
+          <label class="sr-only" for="browser-path-input">Browser path</label><input id="browser-path-input" type="text" placeholder="A folder, e.g. /home/me/data">
           <button id="browse-path-btn" class="btn" type="button">Go</button>
         </div>
         <div class="browser-columns">
@@ -120,17 +121,49 @@
           </div>
         </div>
       </aside>
+      <div class="card signal-panel">
+        <div class="section-head">
+          <h2>Signals</h2>
+          <div id="signal-panel-summary" class="panel-summary">0 selected</div>
+        </div>
+        <div class="signal-toolbar">
+          <label class="ui-search is-block" for="signal-filter-input"><span class="sr-only">Filter signal roster</span><input id="signal-filter-input" type="search" placeholder="Filter signals…"></label>
+          <span class="ui-search-meta" data-ui-count="#signal-list" aria-live="polite"></span>
+          <div class="inline-actions signal-actions">
+            <button id="signal-select-visible-btn" class="btn" type="button"title="Add every signal the filter shows to this plot">Add shown</button>
+            <button id="signal-clear-visible-btn" class="btn" type="button"title="Take every signal the filter shows out of this plot">Remove shown</button>
+          </div>
+        </div>
+        <div id="signal-list" class="signal-list"></div>
+      </div>
+        <div class="card selection-panel">
+          <div class="section-head">
+            <h2>Selections</h2>
+            <button id="selection-clear-btn" class="btn" type="button" title="Delete every selection">Clear</button>
+          </div>
+          <label class="selection-mode"><span>A drag over a plot</span>
+            <select id="brush-mode" title="What dragging over a plot does. The selection meant is the one marked in the list below">
+              <option value="new">makes a new selection</option>
+              <option value="replace">redraws the marked one</option>
+              <option value="add">adds to the marked one</option>
+              <option value="remove">takes out of the marked one</option>
+              <option value="keep">keeps only that part of it</option>
+            </select></label>
+          <div id="selection-list" class="selection-list"></div>
+        </div>
+      </div>
 
       <section class="main-panel">
         <div class="card subplot-strip">
           <div class="section-head">
             <div>
-              <h2>Selectors</h2>
-              <div class="panel-summary">Per-plot selector stack for mode, signal, window, and overlay context</div>
+              <h2>Plots</h2>
+              <div class="panel-summary">One card per plot. Click one: the picture below and the settings on the right are its own</div>
             </div>
             <div class="inline-actions">
-              <button id="add-subplot-btn" class="btn" type="button">Add subplot</button>
-              <button id="delete-subplot-btn" class="btn" type="button">Delete active</button>
+              <button id="all-plots-btn" class="btn" type="button" aria-pressed="false" title="Show every plot side by side: a selection made in one shows in all">All plots</button>
+              <button id="add-subplot-btn" class="btn" type="button">Add a plot</button>
+              <button id="delete-subplot-btn" class="btn" type="button">Delete this plot</button>
             </div>
           </div>
           <div id="subplot-tabs" class="subplot-tabs"></div>
@@ -140,7 +173,7 @@
           <div class="section-head">
             <h2 id="active-title">Plot</h2>
             <div class="inline-actions">
-              <label class="sr-only" for="export-data-format">Export data format</label><select id="export-data-format">
+              <label class="sr-only" for="export-data-format">Export data format</label><select id="export-data-format" title="The file type of Export data">
                 <option value="csv">csv</option>
                 <option value="txt">txt</option>
                 <option value="json">json</option>
@@ -151,13 +184,14 @@
                 <option value="mat">mat</option>
                 <option value="tdms">tdms</option>
               </select>
-              <button id="export-data-btn" class="btn" type="button">Export data</button>
-              <button id="export-current-btn" class="btn" type="button">Open render</button>
-              <button id="export-combined-btn" class="btn btn-accent" type="button">Export combined</button>
+              <button id="export-data-btn" class="btn" type="button"title="The numbers of this plot, in the file type on the left">Export data</button>
+              <button id="export-current-btn" class="btn" type="button"title="The picture of this plot in a tab of its own">Open picture</button>
+              <button id="export-combined-btn" class="btn btn-accent" type="button" title="One picture with every plot">Export all plots</button>
             </div>
           </div>
           <div class="canvas-frame">
-            <img id="render-image" alt="Plot render">
+            <img id="render-image" alt="" hidden>
+            <div id="plot-grid" class="plot-grid" title="Drag over a plot to select: the selection shows in every plot"></div>
             <div id="render-placeholder" class="empty-state">Load a signal file to render the active subplot.</div>
           </div>
           <div id="message-bar" class="message-bar"></div>
@@ -166,33 +200,18 @@
         <div class="analysis-lower-grid">
           <div class="card details-panel">
             <div class="section-head">
-              <h2>Analysis</h2>
-              <div class="panel-summary">Mode-specific payload and metrics</div>
+              <h2>Measurements</h2>
+              <div class="panel-summary">What this kind of plot measured</div>
             </div>
             <div id="details-content"></div>
           </div>
 
-          <div class="card signal-panel">
-            <div class="section-head">
-              <h2>Signal Roster</h2>
-              <div id="signal-panel-summary" class="panel-summary">0 selected</div>
-            </div>
-            <div class="signal-toolbar">
-              <label class="ui-search is-block" for="signal-filter-input"><span class="sr-only">Filter signal roster</span><input id="signal-filter-input" type="search" placeholder="Filter signals…"></label>
-              <span class="ui-search-meta" data-ui-count="#signal-list" aria-live="polite"></span>
-              <div class="inline-actions signal-actions">
-                <button id="signal-select-visible-btn" class="btn" type="button">Include visible</button>
-                <button id="signal-clear-visible-btn" class="btn" type="button">Clear visible</button>
-              </div>
-            </div>
-            <div id="signal-list" class="signal-list"></div>
-          </div>
         </div>
       </section>
 
       <aside class="card controls-panel">
         <div class="section-head">
-          <h2>Controls</h2>
+          <h2>Settings of this plot</h2>
         </div>
         <section class="console-block">
           <div class="section-head small">
@@ -237,10 +256,10 @@
             <input id="title-input" type="text">
           </label>
           <label>
-            <span>Mode</span>
+            <span>Kind of plot</span>
             <select id="mode-select"></select>
           </label>
-          <label class="full-width">
+          <label class="full-width signals-fallback">
             <span>Signals</span>
             <select id="signals-select" multiple size="10"></select>
           </label>
@@ -261,10 +280,10 @@
             <input id="y-max-input" type="number" step="any">
           </label>
           <label>
-            <span>X alignment</span>
+            <span title="Aligned: every plot shows the same stretch of the X axis">X axis of the plots</span>
             <select id="x-align-select">
-              <option value="aligned">Aligned</option>
-              <option value="independent">Independent</option>
+              <option value="aligned">The same in all</option>
+              <option value="independent">Each its own</option>
             </select>
           </label>
           <label class="toggle-row">
@@ -272,6 +291,13 @@
             <input id="show-triggers-input" type="checkbox">
           </label>
         </div>
+
+        <section class="config-block" data-control-group="tool-params">
+          <div class="section-head small">
+            <h3>Options of this kind of plot</h3>
+          </div>
+          <div id="tool-params" class="form-grid compact"></div>
+        </section>
 
         <section class="config-block" data-control-group="histogram-spectrum">
           <div class="section-head small">
@@ -291,7 +317,7 @@
 
         <section class="config-block" data-control-group="range-checks">
           <div class="section-head small">
-            <h3>Range checks</h3>
+            <h3>Range checks <small>does the signal stay within limits?</small></h3>
           </div>
           <div class="barrier-grid">
             <div>
@@ -321,7 +347,7 @@
 
         <section class="config-block" data-control-group="custom-code">
           <div class="section-head small">
-            <h3>Custom code</h3>
+            <h3>Custom code <small>Python that changes the signals before they are drawn</small></h3>
           </div>
           <label class="sr-only" for="custom-code-input">Custom transform code</label><textarea id="custom-code-input" rows="10" spellcheck="false" placeholder="def transform(x, signals, df):
     return {name: series.diff().fillna(0) for name, series in signals.items()}"></textarea>
@@ -342,10 +368,10 @@
 
         <section class="config-block">
           <div class="section-head small">
-            <h3>Overlays</h3>
+            <h3>Overlays <small>another file drawn over this plot</small></h3>
           </div>
           <div class="browser-path-row">
-            <label class="sr-only" for="overlay-path-input">Overlay CSV path</label><input id="overlay-path-input" type="text" placeholder="C:\\data\\overlay.csv">
+            <label class="sr-only" for="overlay-path-input">Overlay CSV path</label><input id="overlay-path-input" type="text" placeholder="/path/to/another.csv">
             <button id="add-overlay-btn" class="btn" type="button">Add</button>
           </div>
           <div id="overlay-list" class="overlay-list"></div>

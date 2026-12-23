@@ -18,6 +18,7 @@ import string
 import tempfile
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from flask import Blueprint, Response, jsonify, request, send_from_directory
 
@@ -52,6 +53,9 @@ from pyontrust.csv_plotter import (
     write_dataframe_export,
 )
 
+from pyontrust.csv_plotter import selections as sel
+from pyontrust.csv_plotter.analysis_tools import TOOL_BY_NAME, TOOL_NAMES, build_analysis_panel_payload, normalize_tool_params, tool_catalogue
+
 _WEB_DIR = pathlib.Path(__file__).resolve().parent.parent / "web" / "csv"
 
 bp = Blueprint(
@@ -75,6 +79,7 @@ _PLOT_MODES = [
     "Custom code",
     "Detector map",
     "Statistics",
+    *TOOL_NAMES,          # the visualizers and post-analysis tools of csv_plotter/analysis_tools.py
 ]
 _MODE_ALIASES = {mode.lower(): mode for mode in _PLOT_MODES}
 _MODE_ALIASES.update(
@@ -149,6 +154,7 @@ def _new_subplot(df: pd.DataFrame | None = None, *, index: int | None = None) ->
         "barrier_config": _default_barrier_config(),
         "custom_code": "",
         "detector_config": _default_detector_config(),
+        "tool_params": normalize_tool_params(None),
         "overlays": [],
     }
     _state["next_subplot_id"] = max(_state["next_subplot_id"], subplot_index + 1)
@@ -170,6 +176,9 @@ _state: dict[str, Any] = {
     "subplots": [],
     "active_subplot_id": None,
     "next_subplot_id": 1,
+    "selections": [],            # csv_plotter/selections.py: what is selected, shown in every plot
+    "next_selection_id": 1,
+    "axes": {},                  # per plot: where the plot area lay in the last picture drawn, and what it spanned
 }
 _state["subplots"] = [_new_subplot()]
 _state["active_subplot_id"] = "subplot-1"
@@ -326,6 +335,7 @@ def _subplot_public_state(subplot: dict[str, Any]) -> dict[str, Any]:
         "barrier_config": subplot.get("barrier_config") or _default_barrier_config(),
         "custom_code": str(subplot.get("custom_code") or ""),
         "detector_config": subplot.get("detector_config") or _default_detector_config(),
+        "tool_params": normalize_tool_params(subplot.get("tool_params")),
         "overlays": _overlay_summary_items(list(subplot.get("overlays") or [])),
     }
 
@@ -353,6 +363,7 @@ def _sanitize_subplot(subplot: dict[str, Any], df: pd.DataFrame | None) -> dict[
     clean["barrier_config"] = _normalize_barrier_config(subplot.get("barrier_config"))
     clean["custom_code"] = str(subplot.get("custom_code") or "")
     clean["detector_config"] = _normalize_detector_config(subplot.get("detector_config"))
+    clean["tool_params"] = normalize_tool_params(subplot.get("tool_params"))
 
     overlays: list[dict[str, Any]] = []
     for overlay in list(subplot.get("overlays") or []):
@@ -553,6 +564,22 @@ def _panel_payload(subplot: dict[str, Any]) -> dict[str, Any]:
     x_align = str(subplot.get("x_align") or "aligned")
     mode = subplot.get("mode")
 
+    marks = _selection_marks(subplot)
+    if mode in TOOL_BY_NAME:
+        return build_analysis_panel_payload(
+            mode,
+            entries,
+            selected,
+            params=(subplot.get("tool_params") or {}).get(mode),
+            x_window=x_window,
+            x_align=x_align,
+            selections=marks,
+        )
+    if mode in ("Histogram", "Statistics") and entries:
+        # the selected rows of the file, as a source beside the whole file: their bars and their numbers stand beside the others
+        primary = entries[0]
+        entries = [PanelFileEntry(path=primary.path, label="all", df=primary.df, enabled=True)] + list(entries[1:]) if marks else entries
+        entries = entries + [PanelFileEntry(path=primary.path, label=str(mark["name"]), df=primary.df.loc[mark["mask"]], enabled=True) for mark in marks]
     if mode == "Histogram":
         return build_histogram_panel_payload(
             entries,
@@ -674,11 +701,94 @@ def _app_state() -> dict[str, Any]:
         "modes": list(_PLOT_MODES),
         "active_subplot_id": _state.get("active_subplot_id"),
         "subplots": [_subplot_public_state(subplot) for subplot in _ensure_subplots()],
+        "selections": _selections_public(),
     }
+
+
+# ── selections: what is selected is a rule, and every plot shows it ──────────────────────────────────────────────────
+def _primary_x() -> np.ndarray:
+    df = _state.get("df")
+    if not isinstance(df, pd.DataFrame):
+        return np.empty(0, dtype=float)
+    x_series, _label, _scale = build_x_series(df)
+    return pd.to_numeric(x_series, errors="coerce").to_numpy(dtype=float)
+
+
+def _selection_marks(subplot: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """The visible selections as the plots need them: the rows each holds and the stretches of X those cover."""
+    df = _state.get("df")
+    if not isinstance(df, pd.DataFrame):
+        return []
+    x = _primary_x()
+    shift = 0.0
+    if subplot is not None and subplot.get("x_align") == "independent" and x.size and np.isfinite(x).any():
+        shift = float(x[np.isfinite(x)][0])
+    out = []
+    for item in _state.setdefault("selections", []):
+        if not item.get("visible", True):
+            continue
+        mask = sel.mask(item, df, x)
+        if not mask.any():
+            continue
+        out.append({"id": item["id"], "name": item["name"], "color": item["color"], "mask": mask, "spans": sel.spans(mask, x - shift)})
+    return out
+
+
+def _selections_public(subplot: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    df = _state.get("df")
+    x = _primary_x()
+    rows = len(df) if isinstance(df, pd.DataFrame) else 0
+    steps = np.diff(x, append=x[-1]) if x.size else np.empty(0)
+    columns = [c for c in list((subplot or {}).get("selected_columns") or []) if isinstance(df, pd.DataFrame) and c in df.columns][:8]
+    out = []
+    for item in _state.setdefault("selections", []):
+        mask = sel.mask(item, df, x) if rows else np.zeros(0, dtype=bool)
+        count = int(mask.sum())
+        entry = {**item, "rule": sel.describe(item, "Timestamp" if isinstance(df, pd.DataFrame) and "Timestamp" in df.columns else "sample"),
+                 "rows": count, "share": round(100.0 * count / rows, 3) if rows else 0.0,
+                 "span": float(np.nansum(steps[mask])) if count else 0.0, "ranges": item["ranges"][:50], "range_count": len(item["ranges"])}
+        stats = []
+        for column in columns:
+            values = pd.to_numeric(df[column], errors="coerce").to_numpy(dtype=float)
+            inside, everything = values[mask], values[np.isfinite(values)]
+            inside = inside[np.isfinite(inside)]
+            if inside.size:
+                stats.append({"signal": column, "mean": float(inside.mean()), "std": float(inside.std()), "min": float(inside.min()), "max": float(inside.max()),
+                              "mean_all": float(everything.mean()) if everything.size else None})
+        entry["stats"] = stats
+        out.append(entry)
+    return out
+
+
+def _find_selection(selection_id: Any) -> dict[str, Any] | None:
+    return next((item for item in _state.setdefault("selections", []) if item["id"] == str(selection_id)), None)
+
+
+def _new_selection(given: dict[str, Any]) -> dict[str, Any]:
+    number = int(_state.get("next_selection_id") or 1)
+    _state["next_selection_id"] = number + 1
+    item = sel.normalize({**given, "id": f"sel-{number}", "name": given.get("name") or f"Selection {number}", "color": given.get("color")}, number)
+    _state.setdefault("selections", []).append(item)
+    return item
+
+
+def _axes_kind(subplot: dict[str, Any]) -> dict[str, Any]:
+    """What the two axes of a plot are: a drag over it then selects a time, or values of signals."""
+    mode = subplot.get("mode")
+    if mode in _TIME_SERIES_MODES or mode in ("Absolute check", "Relative change"):
+        return {"x": "time"}
+    selected = list(subplot.get("selected_columns") or [])
+    if mode == "Histogram" and selected:
+        return {"x": "value", "xSignal": selected[0]}
+    if mode in TOOL_BY_NAME:
+        payload = _panel_payload(subplot)
+        return {"x": payload.get("xKind"), "xSignal": payload.get("xSignal"), "ySignal": payload.get("ySignal")}
+    return {"x": None}
 
 
 def _render_mode_response(subplot: dict[str, Any], *, fmt: str, width: int, height: int) -> Response:
     fmt_normalized = str(fmt or "png").strip().lower()
+    meta: dict[str, Any] = {}
     if subplot.get("mode") in _TIME_SERIES_MODES:
         scene = _time_series_scene(subplot)
         payload = render_plot_scene_image(
@@ -689,14 +799,27 @@ def _render_mode_response(subplot: dict[str, Any], *, fmt: str, width: int, heig
             x_window=_window_tuple(subplot),
             y_limits=_y_limits_tuple(subplot),
             show_triggers=bool(subplot.get("show_trigger_markers", True)),
+            spans=[{"color": mark["color"], "ranges": mark["spans"]} for mark in _selection_marks(subplot)],
+            meta=meta,
         )
+        kind: dict[str, Any] = {"x": "time"}
     else:
-        payload = render_panel_payload_image(_panel_payload(subplot), fmt=fmt_normalized, width=width, height=height)
+        panel = _panel_payload(subplot)
+        if subplot.get("mode") in ("Absolute check", "Relative change"):
+            panel["spans"] = [{"color": mark["color"], "ranges": mark["spans"]} for mark in _selection_marks(subplot)]
+        payload = render_panel_payload_image(panel, fmt=fmt_normalized, width=width, height=height, meta=meta)
+        selected = list(subplot.get("selected_columns") or [])
+        kind = {"x": panel.get("xKind"), "xSignal": panel.get("xSignal"), "ySignal": panel.get("ySignal")}
+        if subplot.get("mode") in ("Absolute check", "Relative change"):
+            kind = {"x": "time"}
+        elif subplot.get("mode") == "Histogram" and selected:
+            kind = {"x": "value", "xSignal": selected[0]}
+    _state.setdefault("axes", {})[subplot["id"]] = {**meta, **kind, "width": width, "height": height} if meta else {"x": None}
     mime = "image/svg+xml" if fmt_normalized == "svg" else "image/png"
     return Response(payload, mimetype=mime)
 
 
-def _filtered_primary_frame(subplot: dict[str, Any]) -> pd.DataFrame:
+def _filtered_primary_frame(subplot: dict[str, Any], selection_id: str | None = None) -> pd.DataFrame:
     df = _state.get("df")
     if not isinstance(df, pd.DataFrame):
         raise RuntimeError("No signal file loaded")
@@ -710,6 +833,11 @@ def _filtered_primary_frame(subplot: dict[str, Any]) -> pd.DataFrame:
         x_numeric = pd.to_numeric(export_df["Timestamp"], errors="coerce")
         mask = (x_numeric >= x_window[0]) & (x_numeric <= x_window[1])
         export_df = export_df.loc[mask.fillna(False)]
+    chosen = _find_selection(selection_id) if selection_id else None
+    if selection_id and chosen is None:
+        raise RuntimeError("That selection is not there any more")
+    if chosen is not None:                       # only the selected rows
+        export_df = export_df.loc[export_df.index[sel.mask(chosen, df, _primary_x())[export_df.index]]]
     return export_df.reset_index(drop=True)
 
 
@@ -726,6 +854,12 @@ def app_state() -> Response:
 @bp.route("/api/modes")
 def modes() -> Response:
     return jsonify({"modes": list(_PLOT_MODES)})
+
+
+@bp.route("/api/tools")
+def tools() -> Response:
+    """The visualizers and post-analysis tools: their groups, what each is for, and its options."""
+    return jsonify({"tools": tool_catalogue()})
 
 
 @bp.route("/api/csv/load", methods=["POST"])
@@ -952,7 +1086,7 @@ def subplot_export_data(subplot_id: str) -> Response:
     body = _json_body()
     fmt = str(body.get("format") or "csv").strip().lower()
     try:
-        export_df = _filtered_primary_frame(subplot)
+        export_df = _filtered_primary_frame(subplot, str(body.get("selection_id") or "") or None)
         suffix = ".jsonl" if fmt == "ndjson" else f".{fmt}"
         try:
             payload = export_dataframe_bytes(export_df, fmt)
@@ -994,6 +1128,95 @@ def subplot_export_data(subplot_id: str) -> Response:
     response = Response(payload, mimetype=mime_map.get(fmt, "application/octet-stream"))
     response.headers["Content-Disposition"] = f'attachment; filename="{download_name}"'
     return response
+
+
+@bp.route("/api/subplots/<subplot_id>/axes")
+def subplot_axes(subplot_id: str) -> Response:
+    """Where the plot area lay in the picture drawn last, and what its axes are (a time, a signal, values)."""
+    return jsonify({"axes": _state.setdefault("axes", {}).get(subplot_id) or {"x": None}})
+
+
+@bp.route("/api/selections")
+def selections_list() -> Response:
+    subplot = _get_subplot(request.args.get("subplot_id")) if request.args.get("subplot_id") else None
+    return jsonify({"selections": _selections_public(subplot)})
+
+
+@bp.route("/api/selections", methods=["POST"])
+def selections_create() -> Response:
+    """One selection, or several at once (`{"many": [...]}`: what an analysis offers, such as the states it found)."""
+    body = _json_body()
+    made = [_new_selection(item) for item in list(body.get("many") or [body]) if isinstance(item, dict)][:24]
+    return jsonify({"created": [item["id"] for item in made], "selections": _selections_public()})
+
+
+@bp.route("/api/selections/<selection_id>", methods=["PATCH"])
+def selections_patch(selection_id: str) -> Response:
+    item = _find_selection(selection_id)
+    if item is None:
+        return jsonify({"error": "That selection is not there any more"}), 404
+    body = _json_body()
+    index = _state.setdefault("selections", []).index(item)
+    _state.setdefault("selections", [])[index] = sel.normalize({**item, **{k: v for k, v in body.items() if k in ("name", "color", "visible", "ranges", "conditions")}}, index + 1)
+    return jsonify({"selections": _selections_public()})
+
+
+@bp.route("/api/selections/<selection_id>", methods=["DELETE"])
+def selections_delete(selection_id: str) -> Response:
+    _state["selections"] = [item for item in _state.setdefault("selections", []) if item["id"] != selection_id] if selection_id != "all" else []
+    return jsonify({"selections": _selections_public()})
+
+
+@bp.route("/api/selections/brush", methods=["POST"])
+def selections_brush() -> Response:
+    """A drag over a plot, in the values of its axes: `x0, x1` and, in a plot of one signal against another, `y0, y1`.
+
+    `mode` says what the drag does to the selection `selection_id`: `new` makes one, `replace` redefines it, `add` joins
+    the dragged part to it, `remove` takes the part out of it, `keep` keeps only what lies in the part.
+    """
+    body = _json_body()
+    subplot = _get_subplot(body.get("subplot_id"))
+    kind = _state.setdefault("axes", {}).get(subplot["id"]) or _axes_kind(subplot)
+    try:
+        x0, x1 = sorted([float(body["x0"]), float(body["x1"])])
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "The drag has no X values"}), 400
+    part: dict[str, Any] = {"ranges": [], "conditions": []}
+    if kind.get("x") == "time":
+        shift = 0.0
+        x = _primary_x()
+        if subplot.get("x_align") == "independent" and x.size and np.isfinite(x).any():
+            shift = float(x[np.isfinite(x)][0])
+        part["ranges"] = [[x0 + shift, x1 + shift]]
+    elif kind.get("x") in ("signal", "value") and kind.get("xSignal"):
+        part["conditions"] = [{"signal": kind["xSignal"], "op": ">=", "value": x0}, {"signal": kind["xSignal"], "op": "<=", "value": x1}]
+        if kind.get("x") == "signal" and kind.get("ySignal") and body.get("y0") is not None and body.get("y1") is not None:
+            y0, y1 = sorted([float(body["y0"]), float(body["y1"])])
+            part["conditions"] += [{"signal": kind["ySignal"], "op": ">=", "value": y0}, {"signal": kind["ySignal"], "op": "<=", "value": y1}]
+    else:
+        return jsonify({"error": "This kind of plot has no time or signal axis to select on: drag over a plot over time, an XY plot or a histogram"}), 400
+
+    mode = str(body.get("mode") or "new")
+    target = _find_selection(body.get("selection_id")) if mode != "new" else None
+    if target is None:
+        target = _new_selection(part)
+    elif mode == "replace":
+        target.update({"ranges": sel.merge_ranges(part["ranges"]), "conditions": part["conditions"]})
+    elif part["ranges"]:
+        if mode == "add":
+            target["ranges"] = sel.merge_ranges(target["ranges"] + part["ranges"])
+        elif mode == "remove":
+            full = target["ranges"] or [[float("-1e300"), float("1e300")]]
+            target["ranges"] = sel.subtract_ranges(full, part["ranges"][0])
+        elif mode == "keep":
+            target["ranges"] = sel.intersect_ranges(target["ranges"], part["ranges"][0]) if target["ranges"] else sel.merge_ranges(part["ranges"])
+    elif mode in ("add", "keep"):
+        # conditions all have to hold: a second box narrows the first. The same signal again replaces its bounds.
+        named = {(c["signal"], c["op"]) for c in part["conditions"]}
+        target["conditions"] = [c for c in target["conditions"] if (c["signal"], c["op"]) not in named] + part["conditions"]
+    else:
+        return jsonify({"error": "A part can only be taken out of a selection along the time axis"}), 400
+    return jsonify({"selection_id": target["id"], "selections": _selections_public(subplot)})
 
 
 @bp.route("/api/export/combined", methods=["POST"])

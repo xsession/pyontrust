@@ -47,6 +47,16 @@
     .tab.active{color:var(--accent);border-bottom-color:var(--accent);}
     .tab-panel{display:none;flex:1;overflow:auto;padding:8px;}
     .tab-panel.active{display:flex;flex-direction:column;}
+    /* Traffic: the frames stay in view, sending is docked under them, export is a button (an action is not a tab) */
+    .traffic-bar{display:flex;align-items:center;gap:8px;flex:none;margin-bottom:6px;flex-wrap:wrap;}
+    .view-switch{display:inline-flex;} .view-switch .btn{border-radius:0;} .view-switch .btn.active{background:var(--accent);color:var(--bg);border-color:var(--accent);}
+    .traffic-hint{flex:1;min-width:0;font-size:11px;color:var(--fg-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .export-menu{position:relative;} .export-menu>summary{list-style:none;cursor:pointer;} .export-menu>summary::-webkit-details-marker{display:none;}
+    .export-menu .export-grid{position:absolute;right:0;top:calc(100% + 2px);z-index:20;display:grid;grid-template-columns:1fr;gap:2px;min-width:150px;padding:4px;background:var(--bg2);border:1px solid var(--border);}
+    .export-menu .export-card{padding:4px 10px;text-align:left;font-size:12px;border:0;}
+    #stats-table-wrap{flex:1;min-height:0;overflow:auto;} #stats-table-wrap[hidden],#traffic-table-wrap[hidden]{display:none;}
+    .send-dock{flex:none;margin-top:6px;border:1px solid var(--border);background:var(--bg2);} .send-dock>summary{cursor:pointer;padding:4px 10px;font-size:12px;font-weight:600;}
+    .send-dock-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:4px 16px;padding:0 10px 8px;max-height:38vh;overflow:auto;} .send-dock .re-section{margin:0;}
 
     /* ── Traffic panel ────────────────────────────────────────── */
     #traffic-table-wrap{flex:1;overflow:auto;position:relative;}
@@ -188,7 +198,7 @@
       .saved-frame-row{grid-template-columns:auto minmax(0,1fr);}
       .saved-frame-row .btn{width:100%;}
       .send-row input{min-width:120px;max-width:none;}
-      #panel-send>div{max-width:none!important;width:100%;}
+      .send-dock-body{max-width:none;width:100%;}
       #statusbar{gap:9px;padding:6px 8px;}
     }
   </style>
@@ -240,12 +250,9 @@
 
 <!-- ═══════════════════ TAB BAR ═══════════════════════════════════ -->
 <div id="tab-bar">
-  <button type="button" class="tab active" data-tab="traffic">📡 Live Traffic</button>
-  <button type="button" class="tab" data-tab="stats">📊 Statistics</button>
-  <button type="button" class="tab" data-tab="canopen">🔗 CANopen</button>
-  <button type="button" class="tab" data-tab="re">🔬 Reverse Eng.</button>
-  <button type="button" class="tab" data-tab="send">📤 Send</button>
-  <button type="button" class="tab" data-tab="export">💾 Export</button>
+  <button type="button" class="tab active" data-tab="traffic" title="The frames on the bus, as they come or one row per identifier; sending and export">Traffic</button>
+  <button type="button" class="tab" data-tab="canopen" title="CANopen nodes, their state and object dictionary">CANopen</button>
+  <button type="button" class="tab" data-tab="re" title="Find the signals in an unknown identifier">Reverse engineering</button>
 </div>
 
 <!-- ═══════════════════ TAB PANELS ════════════════════════════════ -->
@@ -253,6 +260,14 @@
 
 <!-- ── Live Traffic ──────────────────────────────────────────── -->
 <div id="panel-traffic" class="tab-panel active">
+  <div class="traffic-bar">
+    <div class="view-switch" role="group" aria-label="How the frames are listed">
+      <button type="button" class="btn active" data-traffic-view="trace" aria-pressed="true" title="Every frame as it came, newest last">As they come</button>
+      <button type="button" class="btn" data-traffic-view="ids" aria-pressed="false" title="One row for each identifier, with its count, period and last data: readable on a busy bus">One row per ID</button>
+    </div>
+    <span class="traffic-hint" id="traffic-hint"></span>
+    <details class="export-menu"><summary class="btn" title="Save what was captured to a file">Export ▾</summary><div class="export-grid"><button type="button" class="export-card" data-fmt="asc" title="PEAK-compatible ASCII log format">ASC Log</button><button type="button" class="export-card" data-fmt="csv" title="Comma-separated values for analysis">CSV</button><button type="button" class="export-card" data-fmt="blf" title="Binary Logging Format (Vector)">BLF</button><button type="button" class="export-card" data-fmt="dbc" title="Generated database from traffic">DBC Stub</button></div></details>
+  </div>
   <div id="traffic-table-wrap">
     <table id="traffic-table">
       <thead><tr>
@@ -266,11 +281,7 @@
       <tbody id="traffic-body"></tbody>
     </table>
   </div>
-</div>
-
-<!-- ── Statistics ─────────────────────────────────────────────── -->
-<div id="panel-stats" class="tab-panel">
-  <div style="flex:1;overflow:auto;">
+  <div id="stats-table-wrap" hidden>
     <table id="stats-table">
       <thead><tr>
         <th data-col="hex_id">ID ▾</th>
@@ -286,8 +297,43 @@
       <tbody id="stats-body"></tbody>
     </table>
   </div>
+  <details id="send-dock" class="send-dock">
+    <summary>Send a frame</summary>
+  <div class="send-dock-body">
+    <div class="re-section">
+      <h4>📤 Send CAN Frame</h4>
+      <div class="send-row">
+        <label for="send-id">Arb ID:</label>
+        <input type="text" id="send-id" value="0x123" style="width:80px;">
+        <label><input type="checkbox" id="send-ext"> Extended</label>
+      </div>
+      <div class="send-row">
+        <label for="send-data">Data:</label>
+        <input type="text" id="send-data" value="01 02 03 04 05 06 07 08" placeholder="hex bytes">
+      </div>
+      <div class="send-row">
+        <label for="send-repeat">Repeat:</label>
+        <input type="number" id="send-repeat" value="1" min="1" max="10000" style="width:70px;">
+        <label for="send-interval">Interval (ms):</label>
+        <input type="number" id="send-interval" value="100" min="1" max="60000" style="width:70px;">
+      </div>
+      <div style="margin-top:8px;display:flex;gap:8px;">
+        <button class="btn btn-primary" id="btn-send">📤 Send</button>
+        <button class="btn" id="btn-send-repeat">🔁 Send Repeated</button>
+        <button class="btn btn-danger" id="btn-send-stop" disabled>■ Stop</button>
+      </div>
+    </div>
+    <div class="re-section">
+      <h4>📋 Saved Frames</h4>
+      <div id="saved-frames" style="font-size:11px;color:var(--fg-dim);">No saved frames.</div>
+      <button class="btn" id="btn-save-frame" style="margin-top:4px;">💾 Save Current</button>
+    </div>
+    <div id="send-log"></div>
+  </div>
+  </details>
 </div>
 
+<!-- ── Statistics ─────────────────────────────────────────────── -->
 <!-- ── CANopen ────────────────────────────────────────────────── -->
 <div id="panel-canopen" class="tab-panel">
   <div style="margin-bottom:6px;display:flex;gap:8px;align-items:center;">
@@ -410,66 +456,7 @@
 </div>
 
 <!-- ── Send ───────────────────────────────────────────────────── -->
-<div id="panel-send" class="tab-panel">
-  <div style="max-width:500px;">
-    <div class="re-section">
-      <h4>📤 Send CAN Frame</h4>
-      <div class="send-row">
-        <label for="send-id">Arb ID:</label>
-        <input type="text" id="send-id" value="0x123" style="width:80px;">
-        <label><input type="checkbox" id="send-ext"> Extended</label>
-      </div>
-      <div class="send-row">
-        <label for="send-data">Data:</label>
-        <input type="text" id="send-data" value="01 02 03 04 05 06 07 08" placeholder="hex bytes">
-      </div>
-      <div class="send-row">
-        <label for="send-repeat">Repeat:</label>
-        <input type="number" id="send-repeat" value="1" min="1" max="10000" style="width:70px;">
-        <label for="send-interval">Interval (ms):</label>
-        <input type="number" id="send-interval" value="100" min="1" max="60000" style="width:70px;">
-      </div>
-      <div style="margin-top:8px;display:flex;gap:8px;">
-        <button class="btn btn-primary" id="btn-send">📤 Send</button>
-        <button class="btn" id="btn-send-repeat">🔁 Send Repeated</button>
-        <button class="btn btn-danger" id="btn-send-stop" disabled>■ Stop</button>
-      </div>
-    </div>
-    <div class="re-section">
-      <h4>📋 Saved Frames</h4>
-      <div id="saved-frames" style="font-size:11px;color:var(--fg-dim);">No saved frames.</div>
-      <button class="btn" id="btn-save-frame" style="margin-top:4px;">💾 Save Current</button>
-    </div>
-    <div id="send-log"></div>
-  </div>
-</div>
-
 <!-- ── Export ─────────────────────────────────────────────────── -->
-<div id="panel-export" class="tab-panel">
-  <div class="export-grid" style="max-width:600px;margin-top:8px;">
-    <button type="button" class="export-card" data-fmt="asc">
-      <div class="icon">📄</div>
-      <div class="label">ASC Log</div>
-      <div class="desc">PEAK-compatible ASCII log format</div>
-    </button>
-    <button type="button" class="export-card" data-fmt="csv">
-      <div class="icon">📊</div>
-      <div class="label">CSV</div>
-      <div class="desc">Comma-separated values for analysis</div>
-    </button>
-    <button type="button" class="export-card" data-fmt="blf">
-      <div class="icon">💾</div>
-      <div class="label">BLF</div>
-      <div class="desc">Binary Logging Format (Vector)</div>
-    </button>
-    <button type="button" class="export-card" data-fmt="dbc">
-      <div class="icon">🔧</div>
-      <div class="label">DBC Stub</div>
-      <div class="desc">Generated database from traffic</div>
-    </button>
-  </div>
-</div>
-
 </main>
 
 <!-- ═══════════════════ STATUS BAR ════════════════════════════════ -->
@@ -524,6 +511,20 @@ $$('.tab').forEach(t => t.addEventListener('click', () => {
   t.classList.add('active'); t.setAttribute('aria-selected', 'true'); t.tabIndex = 0;
   const panel = $(`#panel-${t.dataset.tab}`); panel.classList.add('active'); panel.hidden = false;
 }));
+
+// ── Traffic: as they come, or one row per identifier ─────────
+function showTrafficView(view) {
+  document.querySelectorAll('[data-traffic-view]').forEach(b => { const on = b.dataset.trafficView === view; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+  document.getElementById('traffic-table-wrap').hidden = view !== 'trace';
+  document.getElementById('stats-table-wrap').hidden = view !== 'ids';
+  document.getElementById('traffic-hint').textContent = view === 'ids' ? 'Each identifier once, with how often it comes and what it last carried. Click a column to sort.' : 'The newest frames, in the order they came.';
+  try { localStorage.setItem('canTrafficView', view); } catch (_) { /* a private window keeps nothing */ }
+}
+document.querySelectorAll('[data-traffic-view]').forEach(b => b.addEventListener('click', () => showTrafficView(b.dataset.trafficView)));
+showTrafficView(localStorage.getItem('canTrafficView') === 'ids' ? 'ids' : 'trace');
+document.getElementById('send-dock').open = localStorage.getItem('canSendDock') === '1';
+document.getElementById('send-dock').addEventListener('toggle', () => { try { localStorage.setItem('canSendDock', document.getElementById('send-dock').open ? '1' : '0'); } catch (_) {} });
+document.addEventListener('click', (event) => { const menu = document.querySelector('.export-menu'); if (menu.open && (!menu.contains(event.target) || event.target.closest('.export-card'))) menu.open = false; });
 
 // ── Start / Stop ──────────────────────────────────────────────
 $('#btn-start').addEventListener('click', async () => {

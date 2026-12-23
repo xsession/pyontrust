@@ -33,7 +33,7 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
 
 | Page | Address | What it is for |
 |---|---|---|
-| **CSV Plotter** | `/csv/` | Opens recorded CSV files, plots and compares signals, computes metrics and exports. Use it for `power_trace.csv` of a run. |
+| **CSV Plotter** | `/csv/` | Opens recorded CSV files, plots and compares signals, computes metrics and exports. Use it for `power_trace.csv` of a run. Over thirty kinds of plot, selections that show in every plot, and clustering: see [CSV Plotter: plots, analysis and selections](#csv-plotter-plots-analysis-and-selections). |
 | **FlowLab** | `/flowlab/` | Builds a test as blocks and wires, and runs it. |
 | **Interfaces** | `/ifdoc/` | A control panel for the registers and messages of a device's interfaces. |
 
@@ -130,3 +130,37 @@ embeddyn shows pyontrust in the **Bench** workspace of its Lab. The Lab
 starts the gateway by itself on a free local port and opens it on the HIL
 Dashboard. A measurement made here can be put into the run history of an
 embeddyn project and compared with an emulated run.
+
+## CSV Plotter: plots, analysis and selections
+
+The page has the files and the signals on the left, the plot in the middle with what it measured under it, and the
+settings of the chosen plot on the right. Nothing is read from a device until **Start live** is pressed.
+
+**Kind of plot** lists the kinds in groups. Each says in a line what it shows and what to do with it, and has its own
+options under **Options of this kind of plot**. What a kind measured is under **Measurements**, with a table that
+**Save table as CSV** writes to a file.
+
+| Group | Kinds |
+|---|---|
+| Basic | Time series, Histogram, Spectrum, Absolute check, Relative change, Custom code, Detector map, Statistics |
+| Look at it another way | XY plot, Box plot, Cumulative distribution, Normal probability plot, Signal heat map |
+| Compare signals | Correlation matrix, Cluster signals, Difference of two signals, Delay between two signals, Transfer function |
+| Frequencies | Spectrogram, Power spectral density, Harmonics and distortion (THD, SNR, SINAD, ENOB), Autocorrelation, Allan deviation |
+| Change the signal | Filter, Derivative and integral, Rolling statistics, Envelope |
+| Measure | Trend and drift, Peaks, Outliers, Step response, Pulses and edges, Time above a level, Cluster into states, Charge and energy |
+
+**Clustering.** *Cluster signals* joins signals that have the same shape into groups and names the most typical one of
+each. *Cluster into states* finds the operating states of a recording by itself (for a current trace: sleep, idle,
+active) and says how long each lasts; **Make selections of them** turns the states into selections.
+
+**Selections.** Drag over a plot to select: a stretch of time in a plot over time, a range of values in a histogram,
+a box of values in an XY plot. A selection is a rule (a time range, or conditions on signals), so every plot shows it:
+shaded over time, as its own points in an XY plot, as its own bars, box and row of statistics elsewhere. The
+**Selections** list gives each a colour and a name, shows how much of the file it holds and its rule, and for the
+marked one the mean of the plot's signals inside it against the whole file. **A drag over a plot** chooses what the
+next drag does to the marked selection: make a new one, redraw it, add to it, take out of it, or keep only that part.
+⤓ exports the rows of a selection. **All plots** shows every plot side by side; a click on one makes it the plot the
+settings belong to.
+
+A tool that cannot work on what it was given says what to change, for example that it needs two signals or that the
+range must begin before the step.
