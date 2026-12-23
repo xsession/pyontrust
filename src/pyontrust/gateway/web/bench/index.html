@@ -80,7 +80,7 @@
         <table class="bench-table">
           <caption class="sr-only">Configured lab instruments and connection status</caption>
           <thead><tr><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Enabled</th><th scope="col">Information</th></tr></thead>
-          <tbody id="bench-tbody"><tr><td colspan="4" class="empty-cell">No bench loaded</td></tr></tbody>
+          <tbody id="bench-tbody"><tr><td colspan="4" class="empty-cell">Reading the state of the bench…</td></tr></tbody>
         </table>
       </div>
     </article>
@@ -115,7 +115,7 @@
     button.disabled = true; setMessage(label);
     try { await task(); }
     catch (error) { setMessage(error.message, 'error'); }
-    finally { button.disabled = false; }
+    finally { button.disabled = false; refreshStatus().catch(() => {}); }
   }
 
   document.getElementById('btn-load').addEventListener('click', event => runButton(event.currentTarget, 'Loading bench definition…', async () => {
@@ -151,6 +151,11 @@
       const summary = document.getElementById('bench-summary');
       summary.textContent = rows.length ? `${connected}/${rows.length} connected` : 'No instruments configured';
       summary.className = `badge ${rows.length && connected === rows.length ? 'badge-ok' : rows.some(item => item.status === 'error') ? 'badge-err' : 'badge-info'}`;
+      const needs = (id, off, why, what) => { const button = document.getElementById(id); button.disabled = off; button.title = off ? why : what; };
+      needs('btn-connect', !rows.length || connected === rows.length, rows.length ? 'Every instrument is connected already' : 'Load a bench first: there is no instrument to connect',
+        'Open every enabled instrument of the bench');
+      needs('btn-disconnect', !connected, 'No instrument is connected', 'Close every instrument, so that other programs can use them');
+      needs('btn-save', !rows.length, 'Load a bench first: there is nothing to save', 'Write the bench definition back to its file');
       if (!rows.length) { tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">No bench is loaded. Choose a bench definition above and press <b>Load</b>: its instruments are listed here. <b>Connect all</b> then opens them.</td></tr>'; return; }
       rows.forEach(item => {
         const row = document.createElement('tr');
@@ -164,7 +169,7 @@
         row.append(type,status,enabled,info); tbody.append(row);
       });
     } catch (error) {
-      tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">Bench status unavailable</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">The state of the instruments could not be read. The reason is in the line above; <b>Load</b> tries again.</td></tr>';
       setMessage(`Bench status unavailable: ${error.message}`, 'error');
     }
   }

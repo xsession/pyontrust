@@ -24,7 +24,14 @@
     .profile-field label { color: var(--fg-dim); font-size: 10px; font-weight: 650; }
     .profile-field input { width: min(100%, 620px); }
     .run-actions { display: flex; gap: 7px; }
-    .run-summary { margin-left: auto; display: flex; align-items: center; gap: 8px; align-self: center; }
+    .run-summary { margin-left: auto; display: flex; align-items: center; gap: 10px; align-self: center; }
+    .run-summary-state { display: grid; gap: 2px; justify-items: start; } .run-timer { color: var(--fg-dim); font: 11px Consolas, ui-monospace, monospace; }
+    /* The verdict as a word, large, with a colour that only says the same again */
+    .overall-verdict { min-width: 104px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; text-align: center; font-size: 15px; font-weight: 750; letter-spacing: .04em; white-space: nowrap; }
+    .overall-verdict.not-run, .overall-verdict.none { color: var(--fg-dim); }
+    .overall-verdict.running { color: var(--accent); border-color: var(--accent); }
+    .overall-verdict.pass { color: #0c1f12; background: var(--green); border-color: var(--green); }
+    .overall-verdict.fail, .overall-verdict.error { color: #fff; background: var(--red); border-color: var(--red); }
     #hil-message { min-width: min(340px, 100%); flex: 1 1 100%; margin: 0; }
     .hil-grid {
       min-width: 0; min-height: 0;
@@ -94,9 +101,12 @@
     <div class="run-actions">
       <button class="btn" id="btn-edit-profile" type="button" title="Open this profile in the visual editor: instruments, steps, actions, limits">✎ Edit…</button>
       <button class="btn btn-primary" id="btn-start" type="button">▶ Start run</button>
-      <button class="btn btn-danger" id="btn-stop" type="button" disabled>■ Stop</button>
+      <button class="btn btn-danger" id="btn-stop" type="button" disabled title="Nothing is running">■ Stop</button>
     </div>
-    <div class="run-summary"><span>Run state</span><span id="run-state" class="badge badge-info">idle</span></div>
+    <div class="run-summary" title="The verdict of the run in view: decided by the limits of the profile">
+      <span id="overall-verdict" class="overall-verdict not-run">NOT RUN</span>
+      <span class="run-summary-state"><span id="run-state" class="badge badge-info">idle</span><span id="run-timer" class="run-timer"></span></span>
+    </div>
     <p class="ui-message" id="hil-message" role="status" aria-live="polite"></p>
   </section>
 
@@ -105,30 +115,30 @@
       <h2>⚡ Power trace</h2>
       <div class="panel-body chart-wrap">
         <canvas id="power-chart" class="trace-chart" role="img" aria-label="Real-time current trace"></canvas>
-        <div id="power-empty" class="chart-empty">Waiting for power samples</div>
+        <div id="power-empty" class="chart-empty">The current the board draws is plotted here while a run measures it</div>
       </div>
     </article>
 
     <article class="card hil-panel">
       <h2>📋 Event log</h2>
-      <div class="panel-body" id="event-log" role="log" aria-live="off"><div class="panel-empty">No events received</div></div>
+      <div class="panel-body" id="event-log" role="log" aria-live="off"><div class="panel-empty">What happens in a run is listed here, newest first: steps, CAN frames, messages</div></div>
     </article>
 
     <article class="card hil-panel">
       <h2>📡 RF spectrum</h2>
       <div class="panel-body chart-wrap">
         <canvas id="rf-chart" class="trace-chart" role="img" aria-label="RF power spectrum"></canvas>
-        <div id="rf-empty" class="chart-empty">Waiting for RF samples</div>
+        <div id="rf-empty" class="chart-empty">The RF spectrum is plotted here when the profile uses a spectrum analyser</div>
       </div>
     </article>
 
     <article class="card hil-panel">
       <h2>🔧 Test progress</h2>
       <div class="panel-body">
-        <div class="status-row"><strong>Steps</strong><div id="step-bar" class="step-bar"><span class="panel-empty">No active profile</span></div></div>
+        <div class="status-row"><strong>Steps</strong><div id="step-bar" class="step-bar"><span class="panel-empty">The steps of the profile appear here when a run starts</span></div></div>
         <div class="status-row"><strong>Result</strong><div id="verdict"><span class="panel-empty verdict-empty">The limits of the profile decide PASS or FAIL when the run ends</span></div></div>
         <h3 class="history-heading">Run history</h3>
-        <div id="history-list"><div class="panel-empty">No runs yet</div></div>
+        <div id="history-list"><div class="panel-empty">No run yet. Choose a profile above and press Start run.</div></div>
       </div>
     </article>
   </section>
@@ -279,24 +289,39 @@
     catch (error) { setMessage(error.message, 'error'); btnStop.disabled = false; }
   });
 
-  let wasRunning = false, running = false, asking = false;
+  let wasRunning = false, running = false, asking = false, runStarted = 0, lastVerdict = null;
+  const overall = document.getElementById('overall-verdict'), runTimer = document.getElementById('run-timer');
+  /** The verdict in the top strip: not run, running, pass, fail, error, or a run without limits. */
+  function showOverall(kind, text, hint) {
+    overall.className = `overall-verdict ${kind}`;
+    overall.textContent = text;
+    overall.parentElement.title = hint;
+  }
+  setInterval(() => { if (running && runStarted) runTimer.textContent = `${((Date.now() - runStarted) / 1000).toFixed(0)} s`; }, 500);
   async function pollStatus() {
     try {
       const data = await request('/status');
       const state = String(data.state || 'idle').toLowerCase();
       const runs = state === 'running' || state === 'stopping';
       if (wasRunning && !runs) { pollHistory(); pollEvents(); setMessage(data.last_error ? `The run ended with an error: ${data.last_error}` : 'The run has ended: its result is under Test progress.', data.last_error ? 'error' : 'success'); }
+      if (runs && !running) { runStarted = Date.now(); runTimer.textContent = '0 s'; }
+      if (runs) showOverall('running', 'RUNNING', 'The run is in progress: its verdict comes when it ends');
+      else if (state === 'error') showOverall('error', 'ERROR', data.last_error ? `The run could not be finished: ${data.last_error}` : 'The run could not be finished');
       wasRunning = runs;
       runState.textContent = state;
       runState.className = 'badge ' + (state === 'running' ? 'badge-ok' : state === 'error' ? 'badge-err' : state === 'stopping' ? 'badge-warn' : 'badge-info');
       btnStart.disabled = state === 'running' || state === 'stopping';
       btnStop.disabled = state !== 'running';
+      // a button that cannot be pressed says why
+      btnStart.title = btnStart.disabled ? 'A run is in progress: stop it, or wait until it ends' : 'Run the chosen profile';
+      btnStop.title = btnStop.disabled ? 'Nothing is running' : 'End the run now: what was measured so far is kept';
       const steps = Array.isArray(data.steps) ? data.steps : [];
       if (steps.length) renderSteps(steps, data.current_step);
       else if (runs) document.getElementById('step-bar').innerHTML = '<span class="panel-empty">Opening the instruments…</span>';   // a new run: the last one's steps go
       running = runs;
     } catch (error) {
       runState.textContent = 'offline'; runState.className = 'badge badge-err'; btnStart.disabled = false; btnStop.disabled = true;
+      btnStop.title = 'Nothing is running';
       setMessage(`HIL status unavailable: ${error.message}`, 'error');
     }
   }
@@ -321,8 +346,13 @@
 
   function renderVerdict(run) {
     const target = document.getElementById('verdict');
+    if (!running) {
+      if (!run) showOverall('not-run', 'NOT RUN', 'No run yet: choose a profile and press Start run');
+      else if (run.verdict) showOverall(run.verdict === 'PASS' ? 'pass' : 'fail', run.verdict, `${stem(run.profile)}: ${run.verdict === 'PASS' ? 'every limit was kept' : 'a limit was broken: the row is under Test progress'}`);
+      else if (run.state === 'finished') showOverall('none', 'NO VERDICT', 'This profile has no limits, so its run has no verdict');
+    }
     if (!run || !run.verdict) { target.innerHTML = `<span class="panel-empty verdict-empty">${run && run.state === 'finished' ? 'This profile has no limits, so the run has no verdict' : 'The limits of the profile decide PASS or FAIL when the run ends'}</span>`; return; }
-    const rows = (run.results || []).map(result => `<tr><td>${escapeHtml(result.step || 'whole run')}</td><td>${escapeHtml(String(result.metric || '').replace(/_(a|v|w|s|hz)$/, '').replace(/_/g, ' '))}</td>`
+    const rows = [...(run.results || [])].sort((a, b) => Number(a.verdict === 'PASS') - Number(b.verdict === 'PASS')).map(result => `<tr><td>${escapeHtml(result.step || 'whole run')}</td><td>${escapeHtml(String(result.metric || '').replace(/_(a|v|w|s|hz)$/, '').replace(/_/g, ' '))}</td>`
       + `<td>${escapeHtml(si(result.value, unitOf(result.metric || '')))}</td><td>${escapeHtml(String(result.limit || '').replace(/(min|max)=([-+.\de]+)/g, (_, kind, value) => `${kind} ${si(value, unitOf(result.metric || ''))}`))}</td>`
       + `<td><span class="badge ${result.verdict === 'PASS' ? 'badge-ok' : 'badge-err'}">${escapeHtml(result.verdict || '')}</span></td></tr>`).join('');
     target.innerHTML = `<div class="verdict-head"><span class="badge ${run.verdict === 'PASS' ? 'badge-ok' : 'badge-err'}">${escapeHtml(run.verdict)}</span><span>${escapeHtml(stem(run.profile))}${run.simulated ? ' · simulated meter' : ''}</span></div>`
@@ -331,7 +361,7 @@
 
   function renderEvents(events) {
     eventLog.replaceChildren();
-    if (!events.length) { eventLog.innerHTML = '<div class="panel-empty">No events received</div>'; return; }
+    if (!events.length) { eventLog.innerHTML = '<div class="panel-empty">What happens in a run is listed here, newest first: steps, CAN frames, messages</div>'; return; }
     events.slice(-60).reverse().forEach(event => {
       const row = document.createElement('div'); row.className = 'event-row';
       const time = document.createElement('span'); time.className = 'ts'; time.textContent = `${Number(event.t_s || 0).toFixed(3)} s`;
@@ -362,7 +392,7 @@
       const runs = await request('/history?limit=10');
       const target = document.getElementById('history-list'); target.replaceChildren();
       renderVerdict(Array.isArray(runs) ? runs[0] : null);
-      if (!Array.isArray(runs) || !runs.length) { target.innerHTML = '<div class="panel-empty">No runs yet</div>'; return; }
+      if (!Array.isArray(runs) || !runs.length) { target.innerHTML = '<div class="panel-empty">No run yet. Choose a profile above and press Start run.</div>'; return; }
       runs.forEach(run => {
         const row = document.createElement('div'); row.className = 'history-entry';
         const name = document.createElement(run.artifact ? 'a' : 'span'); name.textContent = stem(run.profile) || run.run_id || 'Unnamed run';

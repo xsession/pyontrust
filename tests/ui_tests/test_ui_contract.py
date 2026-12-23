@@ -234,3 +234,20 @@ def test_thermal_live_screen_holds_what_is_compared() -> None:
     live = thermal[thermal.index('id="tab-live"'):thermal.index('id="tab-results"')]
     for needed in ("cfg-mode", "btn-start", "btn-live-view", "track-img", "track-sel-list", "track-plot", "btn-capture", "btn-calibrate", "live-zone-readings"):
         assert f'id="{needed}"' in live, needed
+
+
+def test_pages_say_their_state_and_why_a_button_is_off() -> None:
+    """A verdict is a word with four or more states; a button that cannot be pressed says what it waits for."""
+    hil = (WEB_ROOT / "hil" / "index.html").read_text(encoding="utf-8")
+    for word in ("NOT RUN", "RUNNING", "ERROR", "NO VERDICT"):
+        assert f"'{word}'" in hil or f">{word}<" in hil, word
+    assert "btnStop.title = btnStop.disabled ? 'Nothing is running'" in hil
+    bench = (WEB_ROOT / "bench" / "index.html").read_text(encoding="utf-8")
+    for reason in ("Load a bench first: there is no instrument to connect", "No instrument is connected", "Load a bench first: there is nothing to save"):
+        assert reason in bench
+    ifdoc = (WEB_ROOT / "ifdoc" / "index.html").read_text(encoding="utf-8")
+    for marking in ("is-changed", "is-unsent", "is-error", 'id="if-mode"'):
+        assert marking in ifdoc, marking
+    can = (WEB_ROOT / "can" / "index.html").read_text(encoding="utf-8")
+    assert 'id="btn-view-pause"' in can and 'id="btn-copy-rows"' in can and "if (!viewPaused)" in can
+

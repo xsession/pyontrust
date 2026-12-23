@@ -50,6 +50,7 @@
     /* Traffic: the frames stay in view, sending is docked under them, export is a button (an action is not a tab) */
     .traffic-bar{display:flex;align-items:center;gap:8px;flex:none;margin-bottom:6px;flex-wrap:wrap;}
     .view-switch{display:inline-flex;} .view-switch .btn{border-radius:0;} .view-switch .btn.active{background:var(--accent);color:var(--bg);border-color:var(--accent);}
+    .traffic-count{font:11px Consolas,ui-monospace,monospace;color:var(--fg-dim);white-space:nowrap;} .traffic-count.held{color:var(--yellow);}
     .traffic-hint{flex:1;min-width:0;font-size:11px;color:var(--fg-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     .export-menu{position:relative;} .export-menu>summary{list-style:none;cursor:pointer;} .export-menu>summary::-webkit-details-marker{display:none;}
     .export-menu .export-grid{position:absolute;right:0;top:calc(100% + 2px);z-index:20;display:grid;grid-template-columns:1fr;gap:2px;min-width:150px;padding:4px;background:var(--bg2);border:1px solid var(--border);}
@@ -265,6 +266,9 @@
       <button type="button" class="btn active" data-traffic-view="trace" aria-pressed="true" title="Every frame as it came, newest last">As they come</button>
       <button type="button" class="btn" data-traffic-view="ids" aria-pressed="false" title="One row for each identifier, with its count, period and last data: readable on a busy bus">One row per ID</button>
     </div>
+    <button type="button" class="btn" id="btn-view-pause" aria-pressed="false" title="Hold the list still to read it. Frames are still captured and counted; Resume shows the newest again">❚❚ Pause view</button>
+    <button type="button" class="btn" id="btn-copy-rows" title="The rows shown, as tab-separated text: paste them into a spreadsheet or a report">Copy rows</button>
+    <span class="traffic-count" id="traffic-count"></span>
     <span class="traffic-hint" id="traffic-hint"></span>
     <details class="export-menu"><summary class="btn" title="Save what was captured to a file">Export ▾</summary><div class="export-grid"><button type="button" class="export-card" data-fmt="asc" title="PEAK-compatible ASCII log format">ASC Log</button><button type="button" class="export-card" data-fmt="csv" title="Comma-separated values for analysis">CSV</button><button type="button" class="export-card" data-fmt="blf" title="Binary Logging Format (Vector)">BLF</button><button type="button" class="export-card" data-fmt="dbc" title="Generated database from traffic">DBC Stub</button></div></details>
   </div>
@@ -520,7 +524,31 @@ function showTrafficView(view) {
   document.getElementById('traffic-hint').textContent = view === 'ids' ? 'Each identifier once, with how often it comes and what it last carried. Click a column to sort.' : 'The newest frames, in the order they came.';
   try { localStorage.setItem('canTrafficView', view); } catch (_) { /* a private window keeps nothing */ }
 }
-document.querySelectorAll('[data-traffic-view]').forEach(b => b.addEventListener('click', () => showTrafficView(b.dataset.trafficView)));
+document.querySelectorAll('[data-traffic-view]').forEach(b => b.addEventListener('click', () => { showTrafficView(b.dataset.trafficView); showTrafficCount(); }));
+document.getElementById('btn-view-pause').addEventListener('click', (event) => {
+  viewPaused = !viewPaused;
+  event.currentTarget.setAttribute('aria-pressed', String(viewPaused));
+  event.currentTarget.textContent = viewPaused ? '▶ Resume view' : '❚❚ Pause view';
+  event.currentTarget.classList.toggle('btn-primary', viewPaused);
+  if (!viewPaused && lastSnapshot) { renderTraffic(lastSnapshot.messages || []); renderStats(lastSnapshot.stats || {}); }
+  showTrafficCount();
+});
+document.getElementById('btn-copy-rows').addEventListener('click', async (event) => {
+  const table = document.getElementById(document.getElementById('stats-table-wrap').hidden ? 'traffic-table' : 'stats-table');
+  const text = [...table.rows].map(row => [...row.cells].map(cell => cell.textContent.replace(/\s+/g, ' ').trim()).join('\t')).join('\n');
+  const button = event.currentTarget, label = button.textContent;
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; }
+  catch (_) {                                    // inside another application's frame the clipboard may be closed: the old way still works
+    const box = document.createElement('textarea');
+    box.value = text; box.style.position = 'fixed'; box.style.opacity = '0';
+    document.body.append(box); box.select();
+    try { copied = document.execCommand('copy'); } catch (_e) { copied = false; }
+    box.remove();
+  }
+  button.textContent = copied ? `Copied ${table.rows.length - 1} rows` : 'Copying is not allowed here';
+  setTimeout(() => { button.textContent = label; }, 1800);
+});
 showTrafficView(localStorage.getItem('canTrafficView') === 'ids' ? 'ids' : 'trace');
 document.getElementById('send-dock').open = localStorage.getItem('canSendDock') === '1';
 document.getElementById('send-dock').addEventListener('toggle', () => { try { localStorage.setItem('canSendDock', document.getElementById('send-dock').open ? '1' : '0'); } catch (_) {} });
@@ -589,8 +617,12 @@ async function poll() {
   try {
     const snap = await getJSON(`${API}/snapshot?n=300`);
     if (!snap) return;
-    renderTraffic(snap.messages || []);
-    renderStats(snap.stats || {});
+    lastSnapshot = snap;
+    if (!viewPaused) {                             // a held view keeps what is on screen; the bus is still captured
+      renderTraffic(snap.messages || []);
+      renderStats(snap.stats || {});
+    }
+    showTrafficCount();
     renderCANopen(snap.messages || []);
     updateStatusBar(snap);
     updateReIdSelect(snap.stats || {});
@@ -598,6 +630,14 @@ async function poll() {
 }
 
 // ── Traffic rendering ─────────────────────────────────────────
+let viewPaused = false, lastSnapshot = null;
+function showTrafficCount() {
+  const filter = $('#inp-filter').value.trim(), stats = lastSnapshot ? Object.keys(lastSnapshot.stats || {}).length : 0;
+  const shown = $('#stats-table-wrap').hidden ? `${$('#traffic-body').rows.length} newest frames` : `${$('#stats-body').rows.length} of ${stats} identifiers`;
+  const count = $('#traffic-count');
+  count.textContent = (viewPaused ? 'view held · ' : '') + shown + (filter ? ` · filter ${filter}` : '');
+  count.classList.toggle('held', viewPaused);
+}
 function renderTraffic(msgs) {
   const tbody = $('#traffic-body');
   // Incremental: append new rows, trim old

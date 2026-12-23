@@ -91,6 +91,14 @@
     .ifdoc-row.if-hidden, h4.if-hidden, .ifdoc-panel.if-hidden { display: none !important; }
     .ifdoc-panel .ifdoc-result:empty { display: none; }
     .ifdoc-panel .ifdoc-result.is-error { border-color: var(--red); color: var(--red); }
+    .ifdoc-panel .ifdoc-result.is-changed { border-color: var(--yellow); animation: if-changed 6s ease-out forwards; }
+    .ifdoc-panel .ifdoc-result .if-was { margin-left: 10px; color: var(--yellow); font-size: 11px; }
+    @keyframes if-changed { from { background: color-mix(in srgb, var(--yellow) 28%, transparent); } to { background: var(--bg); } }
+    .ifdoc-panel input.is-unsent, .ifdoc-panel select.is-unsent { font-weight: 700; border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+    .if-mode { margin-left: auto; padding: 2px 10px; border-radius: 10px; font-size: 11px; white-space: nowrap; }
+    .if-mode.demo { background: color-mix(in srgb, var(--yellow) 18%, transparent); color: var(--yellow); }
+    .if-mode.live { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+    .if-legend { color: var(--fg-dim); font-size: 11px; white-space: nowrap; } .if-legend b { font-weight: 700; color: var(--fg); } .if-legend i { font-style: normal; color: var(--yellow); }
     .ifdoc-panel .ifdoc-result .if-val { color: var(--green); font-weight: 700; }
     .ifdoc-panel .ifdoc-result .if-alt { color: var(--fg-dim); }
     .ifdoc-panel .ifdoc-result .if-kv { display: inline-block; margin-right: 12px; }
@@ -131,9 +139,10 @@
 <!-- ── Header ─────────────────────────────────────────────────── -->
 <header class="ifdoc-header">
   <h1>⚡ Interface Control Panel</h1>
-  <label class="mode-toggle">
+  <span id="if-mode" class="if-mode demo" role="status">Demo: the answers are made up</span>
+  <label class="mode-toggle" title="On: nothing is sent, the page answers with example values. Off: every Read and Write goes to the device">
     <input type="checkbox" id="demo-mode" checked>
-    <span>Demo mode (mock responses)</span>
+    <span>Demo mode</span>
   </label>
 </header>
 
@@ -152,6 +161,7 @@
   <span id="if-count" class="if-count" aria-live="polite"></span>
   <button type="button" id="if-read-all" title="Press every Read of the interface that is shown, one after the other">Read all on this tab</button>
   <button type="button" id="if-clear" title="Empty every result">Clear results</button>
+  <span class="if-legend" title="How the fields and results are marked"><b>bold</b> typed, not written · <i>yellow</i> changed since the last read · red failed</span>
   <button type="button" id="if-log-toggle" aria-expanded="false" title="Every request that was made, with its answer">Request log</button>
 </div>
 <section id="if-log" class="if-log" hidden aria-label="Request log">
@@ -713,7 +723,25 @@
     requestCount++;
     eid("req-counter").textContent = "Requests: " + requestCount;
     eid("last-req").textContent = "Last: " + endpoint;
-    const done = (data, error) => { showResult(resultEl, data, error); logRequest(endpoint, params, data, error); };
+    const done = (data, error) => {
+      showResult(resultEl, data, error);
+      if (!error && !params) {                       // a read: say so when the value is another than at the last read
+        const now = JSON.stringify(data), before = resultEl.dataset.lastRead;
+        resultEl.classList.remove("is-changed");
+        if (before !== undefined && before !== now) {
+          void resultEl.offsetWidth;                 // starts the fading again when it changes twice in a row
+          resultEl.classList.add("is-changed");
+          let was = "";
+          try { const old = JSON.parse(before); was = old && typeof old === "object" && "value" in old ? String(old.value) : before; } catch (_) { was = before; }
+          resultEl.insertAdjacentHTML("beforeend", `<span class="if-was">was ${esc(was.length > 40 ? was.slice(0, 40) + "…" : was)}</span>`);
+        }
+        resultEl.dataset.lastRead = now;
+      }
+      if (!error && params) {                        // a write that went through: what was typed is not waiting any more
+        (resultEl.closest(".ifdoc-row, tr, form") || resultEl.parentElement).querySelectorAll(".is-unsent").forEach(el => el.classList.remove("is-unsent"));
+      }
+      logRequest(endpoint, params, data, error);
+    };
 
     if (demoToggle.checked) {
       // Simulate network delay
@@ -733,6 +761,19 @@
       .then(d => done(d))
       .catch(e => done(null, e.message || String(e)));
   }
+
+  // A value typed into a field is not in the device until Write is pressed: the field shows that.
+  document.addEventListener("input", (event) => {
+    const el = event.target;
+    if (el.closest(".ifdoc-panel") && el.matches("input:not([type=checkbox]):not([type=search]), select")) el.classList.add("is-unsent");
+  });
+  function showMode() {
+    const pill = eid("if-mode");
+    pill.className = "if-mode " + (demoToggle.checked ? "demo" : "live");
+    pill.textContent = demoToggle.checked ? "Demo: the answers are made up" : "Live: Read and Write go to the device";
+  }
+  demoToggle.addEventListener("change", showMode);
+  showMode();
 
   window.ifdocRead = function(endpoint, resultEl) {
     ifdocFetch(endpoint, null, resultEl);
@@ -791,7 +832,7 @@
     }
     all.textContent = "Read all on this tab"; all.disabled = false;
   });
-  eid("if-clear").addEventListener("click", () => document.querySelectorAll(".ifdoc-result").forEach(el => { if (!/^udp_/.test(el.id)) { el.textContent = ""; el.classList.remove("is-error"); } }));
+  eid("if-clear").addEventListener("click", () => document.querySelectorAll(".ifdoc-result").forEach(el => { if (!/^udp_/.test(el.id)) { el.textContent = ""; el.classList.remove("is-error", "is-changed"); delete el.dataset.lastRead; } }));
   eid("if-log-toggle").addEventListener("click", (event) => { const log = eid("if-log"); log.hidden = !log.hidden; event.currentTarget.setAttribute("aria-expanded", String(!log.hidden)); });
   eid("if-log-empty").addEventListener("click", () => { LOG.length = 0; eid("if-log-list").innerHTML = ""; eid("if-log-count").textContent = ""; });
   eid("if-log-copy").addEventListener("click", () => navigator.clipboard?.writeText(LOG.map(e => `${e.time.toISOString()}\t${e.params ? "WRITE" : "READ"}\t${e.endpoint}\t${e.params ? JSON.stringify(e.params) : ""}\t${e.error || JSON.stringify(e.data)}`).join("\n")));
