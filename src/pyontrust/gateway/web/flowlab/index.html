@@ -181,6 +181,15 @@
 </div>
 
 <script src="/flowlab/static/flowlab.js"></script>
-  <script src="/static/shell/ui-foundation.js"></script>
+  <script>
+  // The toolbar wraps where the window is narrow: what lies under it starts where it ends.
+  (() => {
+    const bar = document.getElementById('toolbar');
+    const fit = () => document.documentElement.style.setProperty('--toolbar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    new ResizeObserver(fit).observe(bar);
+    fit();
+  })();
+</script>
+<script src="/static/shell/ui-foundation.js"></script>
 </body>
 </html>

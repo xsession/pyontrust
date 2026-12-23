@@ -6,7 +6,7 @@
 /* ── Toolbar ────────────────────────────────────────────────── */
 #toolbar {
   position: fixed; top: 0; left: 0; right: 0;
-  height: 44px;
+  min-height: 44px; flex-wrap: wrap; row-gap: 4px; padding-block: 4px;   /* wraps where it is narrow: nothing is scrolled out of sight */
   background: var(--bg2);
   border-bottom: 1px solid var(--border);
   display: flex; align-items: center;
@@ -31,8 +31,8 @@
 /* ── Main 3-column layout ───────────────────────────────────── */
 #main-layout {
   display: flex;
-  margin-top: 44px;
-  height: calc(100vh - 44px);
+  margin-top: var(--toolbar-h, 44px);
+  height: calc(100vh - var(--toolbar-h, 44px));
   overflow: hidden;
 }
 
@@ -505,7 +505,7 @@
   #canvas-wrap { width: 100%; height: 100%; }
   #palette,
   #props-panel {
-    position: fixed; top: 44px; bottom: 0; z-index: 1100;
+    position: fixed; top: var(--toolbar-h, 44px); bottom: 0; z-index: 1100;
     width: min(84vw, 310px); min-width: 0;
     box-shadow: 0 16px 44px rgba(0,0,0,.45);
     transition: transform 180ms ease;
@@ -515,7 +515,7 @@
   body.palette-open #palette { transform: translateX(0); }
   body.props-open #props-panel { transform: translateX(0); }
   .panel-backdrop {
-    position: fixed; inset: 44px 0 0; z-index: 1000;
+    position: fixed; inset: var(--toolbar-h, 44px) 0 0; z-index: 1000;
     display: block; background: rgba(8,8,18,.68);
     opacity: 0; pointer-events: none; transition: opacity 180ms ease;
   }
@@ -541,3 +541,6 @@
 @media (prefers-reduced-motion: reduce) {
   #palette, #props-panel, .panel-backdrop { transition: none; }
 }
+
+/* The toolbar wraps, so its height is measured (index.html) and the rest starts under it. */
+#toolbar { overflow: visible !important; max-width: 100%; }
