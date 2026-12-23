@@ -26,6 +26,17 @@ bp = Blueprint(
 )
 
 
+def _path(svc):
+    """The bench file a request names, and what is wrong with it."""
+    body = request.get_json(force=True)
+    path = body.get("path") if isinstance(body, dict) else ""
+    if path is None:
+        return None, None
+    if not isinstance(path, str) or not path or not svc.may_use(path):
+        return None, "A bench file is a .json file in the data folder"
+    return path, None
+
+
 @bp.route("/")
 def index():
     return send_from_directory(str(_WEB_DIR), "index.html")
@@ -60,8 +71,9 @@ def load():
     svc = current_app.extensions.get("bench_service")
     if svc is None:
         return jsonify({"error": "Bench service not available"}), 503
-    body = request.get_json(force=True)
-    path = body.get("path")
+    path, problem = _path(svc)
+    if problem:
+        return jsonify({"error": problem}), 400
     result = svc.load(path=path)
     status_code = 400 if "error" in result else 200
     return jsonify(result), status_code
@@ -72,8 +84,9 @@ def save():
     svc = current_app.extensions.get("bench_service")
     if svc is None:
         return jsonify({"error": "Bench service not available"}), 503
-    body = request.get_json(force=True)
-    path = body.get("path")
+    path, problem = _path(svc)
+    if problem:
+        return jsonify({"error": problem}), 400
     result = svc.save(path=path)
     status_code = 400 if "error" in result else 200
     return jsonify(result), status_code

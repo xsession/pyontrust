@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 import json
 import pathlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from pyontrust.core.models import PowerSummary, PowerTest, PowerTrace, TestArtifacts
@@ -29,7 +29,8 @@ def write_summary_json(path: pathlib.Path, summary: PowerSummary) -> None:
     path.write_text(json.dumps(summary.__dict__, indent=2), encoding="utf-8")
 
 
-def write_report_md(path: pathlib.Path, test: PowerTest, summary: PowerSummary, artifacts: TestArtifacts) -> None:
+def write_report_md(path: pathlib.Path, test: PowerTest, summary: PowerSummary, artifacts: TestArtifacts,
+                    verdict: Any = None, simulated: list[str] | None = None) -> None:
     """Write a Markdown test report."""
     lines: list[str] = []
     lines.append(f"# {test.name}")
@@ -37,6 +38,10 @@ def write_report_md(path: pathlib.Path, test: PowerTest, summary: PowerSummary, 
     if test.description:
         lines.append(test.description)
         lines.append("")
+    if simulated:
+        lines += [f"**Simulated, not measured:** {', '.join(simulated)}", ""]
+    if verdict is not None:
+        lines += [f"## Verdict: {verdict.overall.value}", "", *(f"- {str(r).strip()}" for r in verdict.results), ""]
     lines.append("## Summary")
     lines.append("")
     lines.append(f"- Duration (s): {summary.duration_s:.6f}")

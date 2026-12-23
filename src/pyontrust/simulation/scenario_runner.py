@@ -77,7 +77,7 @@ class ScenarioResult:
     
     @property
     def failed(self) -> int:
-        return sum(1 for t in self.tests if t.result == TestResult.FAILED)
+        return sum(1 for t in self.tests if t.result != TestResult.PASSED)
     
     @property
     def total(self) -> int:
@@ -264,8 +264,8 @@ class ScenarioRunner:
                 step_result = self._run_step(step)
                 result.steps.append(step_result)
                 
-                if step_result.result == TestResult.FAILED:
-                    result.result = TestResult.FAILED
+                if step_result.result != TestResult.PASSED:    # a step that was not done has not passed
+                    result.result = step_result.result
                     break
                     
         except Exception as e:
@@ -303,7 +303,8 @@ class ScenarioRunner:
             return StepResult(
                 step_type="unknown",
                 description=str(step),
-                result=TestResult.SKIPPED,
+                result=TestResult.ERROR,
+                message="Not a step: use wait, set, assert, capture or analyze",
                 duration_s=time.time() - start_time,
             )
     
@@ -446,16 +447,21 @@ class ScenarioRunner:
             return StepResult(
                 step_type="analyze",
                 description=f"Analyze {capture_name}",
-                result=TestResult.SKIPPED,
+                result=TestResult.ERROR,
                 message=f"No capture data for {capture_name}",
                 duration_s=time.time() - start_time,
             )
         
         checks = config.get("checks", [])
-        all_passed = True
+        all_passed = bool(checks)
         details = {}
+        if not checks:
+            details["checks"] = "none given"
         
         for check in checks:
+            for name in set(check) - {"frequency", "duty_cycle"}:
+                details[name] = "not a check: use frequency or duty_cycle"
+                all_passed = False
             if "frequency" in check:
                 freq_result = self._analyze_frequency(samples, check["frequency"])
                 details["frequency"] = freq_result
@@ -723,7 +729,7 @@ def main():
             status = "✓" if test.result == TestResult.PASSED else "✗"
             print(f"  {status} {test.name}")
         
-        sys.exit(0 if result.failed == 0 else 1)
+        sys.exit(0 if result.total and result.failed == 0 else 1)
         
     except Exception as e:
         logger.exception(f"Scenario failed: {e}")

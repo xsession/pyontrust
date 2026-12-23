@@ -92,7 +92,8 @@ class Ad3DwfPowerMeter:
         v_v = ctypes.c_double()
 
         while (t - start) < duration_s:
-            self.dwf.FDwfAnalogInStatus(self._hdwf, ctypes.c_int(1), ctypes.c_int(0))
+            if self.dwf.FDwfAnalogInStatus(self._hdwf, ctypes.c_int(1), ctypes.c_int(0)) == 0:
+                raise RuntimeError(f"The Analog Discovery does not answer any more. {self._dwf_last_error_msg(self.dwf)}")
             self.dwf.FDwfAnalogInStatusSample(self._hdwf, ctypes.c_int(int(self.current_channel)), ctypes.byref(v_i))
             self.dwf.FDwfAnalogInStatusSample(self._hdwf, ctypes.c_int(int(self.voltage_channel)), ctypes.byref(v_v))
 

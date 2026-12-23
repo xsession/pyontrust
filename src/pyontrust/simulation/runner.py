@@ -74,6 +74,7 @@ class SimulationConfig:
     # Renode options
     renode_port: int = 12345
     headless: bool = True
+    mock: bool = False  # made-up signals instead of an emulated firmware
     
     # Channels to monitor
     monitor_pins: List[str] = field(default_factory=lambda: [
@@ -313,6 +314,13 @@ class LocatorBaseSimulator:
         )
         self._logger.start(self.config.monitor_pins)
         
+        if self.config.mock:
+            logger.info("Mock mode: the values are made up")
+            self._renode = None
+            return
+        if self.config.firmware_path and not os.path.isfile(self.config.firmware_path):
+            raise FileNotFoundError(f"No firmware at {self.config.firmware_path}")
+
         # Try to import and use protosim
         try:
             from protosim_kicad.core.config import MCUConfig, PinMapping, PinType
@@ -345,13 +353,16 @@ class LocatorBaseSimulator:
             
         except ImportError as e:
             logger.warning(f"ProtoSim not available: {e}")
-            logger.info("Running in mock/standalone simulation mode")
-            self._renode = None
+            self._no_renode(f"ProtoSim is not installed: {e}")
         except Exception as e:
             logger.warning(f"Failed to initialize Renode: {e}")
-            logger.info("Running in mock simulation mode")
-            self._renode = None
+            self._no_renode(f"Renode did not start: {e}")
     
+    def _no_renode(self, why: str) -> None:
+        """Without the emulator there is nothing to report. Made-up values are only for those who ask for them."""
+        self._renode = None
+        raise RuntimeError(f"{why}. Use --mock for made-up signals")
+
     def _create_pin_mappings(self) -> list:
         """Create pin mapping objects for ProtoSim."""
         try:
@@ -607,12 +618,13 @@ def main():
         firmware_path=args.firmware,
         duration_s=parse_time_string(args.duration),
         output_dir=args.output_dir,
+        mock=args.mock,
     )
     
     print(f"\n{'='*60}")
     print("Locator Base Simulation Runner")
     print(f"{'='*60}")
-    print(f"Firmware: {config.firmware_path or '(mock mode)'}")
+    print(f"Firmware: {'(mock mode: made-up signals)' if config.mock else config.firmware_path}")
     print(f"Duration: {config.duration_s}s")
     print(f"Output:   {config.output_dir}")
     print(f"{'='*60}\n")

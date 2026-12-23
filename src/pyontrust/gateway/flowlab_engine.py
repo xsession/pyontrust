@@ -37,12 +37,23 @@ BlockHandler = Callable[[dict[str, Any], dict[str, Any], "ExecContext"], dict[st
 # Execution context — shared state during one run
 # ══════════════════════════════════════════════════════════════════════
 
+#: Blocks that check something, and the port that says how it went. (Any block may also give a ``verdict``.)
+VERDICT_PORTS = {"threshold": "pass", "assert_check": "pass", "thermal_measure": "passed", "thermal_soak": "passed",
+                 "thermal_delta": "passed", "thermal_gradient": "passed"}
+
+#: Blocks that make their result up: no instrument, no picture is looked at.
+INVENTED_DATA = {"simulated_power", "waveform_gen", "random_data", "ppk2_meter", "ad3_dwf_meter", "sleep_test", "tx_burst_test",
+                 "gpio_toggle", "serial_send", "color_detect", "blob_detect", "template_match", "image_threshold", "image_resize",
+                 "image_crop", "aoi_inspect"}
+
+
 class ExecContext:
     """Mutable context passed to every block during execution."""
 
     def __init__(self) -> None:
         self.console: list[str] = []
         self.stop_requested = False
+        self.stopped: Callable[[], bool] | None = None         # whether the user stopped the run
         self.block_results: dict[str, dict[str, Any]] = {}
         self.start_time = time.time()
 
@@ -788,7 +799,9 @@ def _blk_log_message(params: dict, inputs: dict, ctx: ExecContext) -> dict:
 def _blk_delay(params: dict, inputs: dict, ctx: ExecContext) -> dict:
     secs = float(params.get("seconds", 1))
     ctx.log(f"⏱️ Delay: {secs}s")
-    time.sleep(secs)
+    until = time.time() + secs
+    while (left := until - time.time()) > 0 and not (ctx.stopped and ctx.stopped()):
+        time.sleep(min(left, 0.1))
     return {"trigger": inputs.get("trigger")}
 
 
@@ -2244,6 +2257,7 @@ class FlowLabEngine:
         """Execute a serialised diagram and return results."""
         self._stop = False
         ctx = ExecContext()
+        ctx.stopped = lambda: self._stop
 
         blocks_raw = diagram.get("blocks", [])
         wires_raw  = diagram.get("wires", [])
@@ -2291,11 +2305,14 @@ class FlowLabEngine:
 
         # Execute in order
         port_values: dict[str, dict[str, Any]] = {}  # block_id → {port: value}
-        overall_verdict = None
+        verdicts: list[str] = []
+        invented: set[str] = set()                             # blocks whose data comes, at any distance, from none measured
+        stopped = False
 
         for bid in order:
-            if self._stop:
-                ctx.log("⏹ Execution stopped by user")
+            if self._stop or ctx.stop_requested:
+                ctx.log("⏹ Execution stopped by user" if self._stop else "⏹ Execution stopped by a failed assert")
+                stopped = True
                 break
 
             bdef = block_map.get(bid)
@@ -2326,14 +2343,15 @@ class FlowLabEngine:
                 port_values[bid] = outputs or {}
                 ctx.block_results[bid] = {"ok": True, "outputs": _safe_json(outputs)}
 
-                # Track verdict
+                if btype in INVENTED_DATA or invented & in_edges[bid]:
+                    invented.add(bid)
+                    ctx.block_results[bid]["simulated"] = True
                 if isinstance(outputs, dict):
-                    for v in outputs.values():
-                        if isinstance(v, dict) and "overall" in v:
-                            overall_verdict = v["overall"]
-                        if isinstance(v, bool):
-                            if overall_verdict is None:
-                                overall_verdict = "PASS" if v else "FAIL"
+                    checked = outputs.get("verdict")
+                    if isinstance(checked, dict) and "overall" in checked:
+                        verdicts.append(str(checked["overall"]))
+                    elif btype in VERDICT_PORTS:
+                        verdicts.append("PASS" if outputs.get(VERDICT_PORTS[btype]) is True else "FAIL")
 
             except Exception as exc:
                 logger.exception("FlowLab block %s (%s) failed", bid, btype)
@@ -2341,10 +2359,23 @@ class FlowLabEngine:
                 ctx.block_results[bid] = {"error": str(exc)}
                 port_values[bid] = {}
 
+        # One failed check fails the run, and a run that did not do all of its blocks has not passed.
+        broken = [bid for bid in block_map if "error" in ctx.block_results.get(bid, {})]
+        verdict = None
+        if any(v != "PASS" for v in verdicts):
+            verdict = "FAIL"
+        elif broken or stopped or len(order) != len(block_map):
+            verdict = "ERROR"
+        elif verdicts:
+            verdict = "PASS"
+        if invented:
+            ctx.log("⚠ Simulated, not measured: " + ", ".join(sorted({f"{block_map[b].get('type')} ({b})" for b in invented})))
+
         return {
             "block_results": ctx.block_results,
             "console": ctx.console,
-            "verdict": overall_verdict,
+            "verdict": verdict,
+            "simulated": sorted(invented),
             "elapsed_s": round(ctx.elapsed, 3),
         }
 

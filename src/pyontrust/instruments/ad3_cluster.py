@@ -10,6 +10,13 @@ from __future__ import annotations
 from typing import Any
 
 
+def _flag(config: dict[str, Any], name: str, default: bool) -> bool:
+    value = config.get(name, default)
+    if not isinstance(value, bool):                            # the text "false" would switch an output on
+        raise ValueError(f"{name}: expected true or false, not {value!r}")
+    return value
+
+
 # --- AD3 Cluster ---
 def _create_ad3_cluster(config: dict[str, Any]) -> Any:
     from lab_bench.power_test_framework.instruments.ad3_cluster import (
@@ -29,6 +36,8 @@ def _create_ad3_cluster(config: dict[str, Any]) -> Any:
 def _create_ppk2(config: dict[str, Any]) -> Any:
     from lab_bench.power_test_framework.instruments.ppk2 import Ppk2PowerMeter
 
+    if config.get("mode") == "source" and "source_voltage_mv" not in config:
+        raise ValueError("A PPK2 that supplies the board needs its source_voltage_mv")
     return Ppk2PowerMeter(
         serial_port=config.get("serial_port", config.get("port", "auto")),
         sample_rate_hz=float(config.get("sample_rate_hz", 100_000)),
@@ -41,13 +50,15 @@ def _create_ppk2(config: dict[str, Any]) -> Any:
 def _create_sk120(config: dict[str, Any]) -> Any:
     from lab_bench.power_test_framework.instruments.sk120_psu import Sk120PowerSupply
 
+    if "voltage_v" not in config:                              # a guess could be too much for the board
+        raise ValueError("A power supply needs its voltage_v")
     return Sk120PowerSupply(
         port=config.get("port", ""),
         baud=int(config.get("baud", 9600)),
-        voltage_v=float(config.get("voltage_v", 3.3)),
+        voltage_v=float(config["voltage_v"]),
         current_limit_a=float(config.get("current_limit_a", 0.5)),
         channel=int(config.get("channel", 1)),
-        output_on=bool(config.get("output_on", True)),
+        output_on=_flag(config, "output_on", True),
     )
 
 
@@ -73,7 +84,7 @@ def _create_hackrf(config: dict[str, Any]) -> Any:
         sample_rate_hz=int(config.get("sample_rate_hz", 10_000_000)),
         lna_gain_db=int(config.get("lna_gain_db", 16)),
         vga_gain_db=int(config.get("vga_gain_db", 20)),
-        amp_enable=bool(config.get("amp_enable", False)),
+        amp_enable=_flag(config, "amp_enable", False),
         device_serial=config.get("device_serial", "auto"),
     )
 

@@ -379,7 +379,7 @@ class HILTestFixture:
                 "applied_v": voltage,
                 "expected_v": voltage,
                 "tolerance_v": tolerance_v,
-                "pass": True,  # Placeholder
+                "pass": None,  # not read back: nobody knows
             }
             results.append(result)
         

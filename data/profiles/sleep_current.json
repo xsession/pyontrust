@@ -8,6 +8,7 @@
     }
   },
   "recorders": [],
+  "limits": "../limits/sleep_current.json",
   "actions": [
     { "type": "mark", "label": "test_start" },
     {

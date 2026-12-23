@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import enum
 import logging
+import math
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -36,6 +37,8 @@ class Limit:
     unit: str = ""
 
     def check(self, value: float) -> Verdict:
+        if not math.isfinite(value):
+            return Verdict.ERROR                               # not measured is not passed
         if self.min is not None and value < self.min:
             return Verdict.FAIL
         if self.max is not None and value > self.max:
@@ -118,14 +121,11 @@ class TestSpec:
     def from_dict(cls, raw: dict[str, Any]) -> TestSpec:
         step_limits: dict[str, StepLimits] = {}
         for step_name, step_cfg in (raw.get("steps") or {}).items():
-            lims: dict[str, Limit] = {}
-            for metric, bound in step_cfg.items():
-                lims[metric] = _parse_limit(bound)
-            step_limits[step_name] = StepLimits(limits=lims)
+            step_limits[step_name] = StepLimits(limits=_parse_limits(step_cfg, f"step {step_name!r}"))
 
-        overall = StepLimits()
-        for metric, bound in (raw.get("overall") or {}).items():
-            overall.limits[metric] = _parse_limit(bound)
+        overall = StepLimits(limits=_parse_limits(raw.get("overall") or {}, "overall"))
+        if not overall.limits and not any(s.limits for s in step_limits.values()):
+            raise ValueError("these limits name nothing to check: they need 'steps' or 'overall'")
 
         return cls(step_limits=step_limits, overall_limits=overall)
 
@@ -165,7 +165,7 @@ def evaluate(
     overall_summary: dict[str, float],
     step_summaries: dict[str, dict[str, float]] | None = None,
 ) -> TestVerdict:
-    """Evaluate measurements against a TestSpec."""
+    """Evaluate measurements against a TestSpec. A limit whose value was not measured is an ERROR."""
     all_results: list[LimitResult] = []
 
     # Per-step limits
@@ -196,17 +196,32 @@ def evaluate(
     return TestVerdict(overall=overall, results=all_results, summary=summary_text)
 
 
-def _parse_limit(raw: dict[str, Any]) -> Limit:
-    return Limit(
-        min=_opt_float(raw.get("min")),
-        max=_opt_float(raw.get("max")),
-        warn_min=_opt_float(raw.get("warn_min")),
-        warn_max=_opt_float(raw.get("warn_max")),
-        unit=str(raw.get("unit", "")),
-    )
+_BOUNDS = ("min", "max", "warn_min", "warn_max")
+_OPERATORS = {"<=": "max", "<": "max", ">=": "min", ">": "min"}
 
 
-def _opt_float(v: Any) -> float | None:
-    if v is None:
-        return None
-    return float(v)
+def _parse_limits(raw: Any, where: str) -> dict[str, Limit]:
+    """``{metric: {"max": 1e-6}}``, or the list form ``{"limits": [{"metric": …, "op": "<=", "value": …}]}``."""
+    if isinstance(raw, dict) and isinstance(raw.get("limits"), list):
+        raw = raw["limits"]
+    if isinstance(raw, dict):
+        return {metric: _parse_limit(bound, f"{where}, {metric}") for metric, bound in raw.items()}
+    found: dict[str, dict[str, Any]] = {}
+    for item in raw if isinstance(raw, list) else [raw]:
+        if not isinstance(item, dict) or "metric" not in item or item.get("op") not in _OPERATORS or "value" not in item:
+            raise ValueError(f"{where}: a limit needs 'metric', 'op' ({', '.join(_OPERATORS)}) and 'value', not {item!r}")
+        found.setdefault(str(item["metric"]), {})[_OPERATORS[item["op"]]] = item["value"]
+    return {metric: _parse_limit(bound, f"{where}, {metric}") for metric, bound in found.items()}
+
+
+def _parse_limit(raw: Any, where: str = "limit") -> Limit:
+    """A limit that cannot fail is a mistake in the file: say so instead of passing everything."""
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where}: expected bounds such as {{'max': 1e-6}}, not {raw!r}")
+    unknown = set(raw) - {*_BOUNDS, "unit", "description"}
+    if unknown:
+        raise ValueError(f"{where}: unknown {', '.join(sorted(unknown))}; use {', '.join(_BOUNDS)}")
+    bounds = {name: float(raw[name]) for name in _BOUNDS if raw.get(name) is not None}
+    if not bounds or not all(math.isfinite(v) for v in bounds.values()):
+        raise ValueError(f"{where}: needs at least one of {', '.join(_BOUNDS)}, each a number")
+    return Limit(**bounds, unit=str(raw.get("unit", "")))

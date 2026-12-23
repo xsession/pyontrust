@@ -87,6 +87,7 @@ class _OpenDevice:
 
     config: Ad3DeviceConfig
     hdwf: Any = None  # ctypes c_int handle
+    lost: int = 0  # samples the last read found missing
 
 
 @dataclass
@@ -163,10 +164,15 @@ class Ad3ClusterPowerMeter:
         for dev in self._open_devs:
             self.dwf.FDwfAnalogInConfigure(dev.hdwf, ctypes.c_int(1), ctypes.c_int(1))
 
+        begin = time.perf_counter()
+        first = begin - self._t0
+        count = 0                                              # the samples have the clock of the device
         elapsed = 0.0
         while elapsed < duration_s:
             for dev in self._open_devs:
                 samples_i, samples_v = self._read_buffer(dev)
+                if dev is primary:
+                    count += dev.lost                          # a gap, not a shorter time
                 if not samples_i:
                     continue
 
@@ -175,13 +181,14 @@ class Ad3ClusterPowerMeter:
                 dt = 1.0 / cfg.sample_rate_hz
 
                 for k in range(n):
-                    t = time.perf_counter() - self._t0
+                    t = first + count * dt
                     raw_i = samples_i[k] - cfg.current_offset_v
                     raw_v = samples_v[k] - cfg.voltage_offset_v
                     current_a = raw_i * cfg.current_a_per_v
                     voltage_v = raw_v * cfg.voltage_v_per_v
 
                     if dev is primary:
+                        count += 1
                         yield PowerSample(t_s=t, current_a=current_a, voltage_v=voltage_v)
                     else:
                         self.aux_buffers.setdefault(cfg.device_index, []).append(
@@ -189,9 +196,8 @@ class Ad3ClusterPowerMeter:
                         )
 
             # Small sleep to avoid busy-wait; actual timing is DWF buffer driven
-            time.sleep(min(0.01, duration_s - elapsed))
-            elapsed = time.perf_counter() - self._t0 - (self._t0 - self._t0)
-            elapsed = time.perf_counter() - self._t0  # fix: track wall clock
+            time.sleep(max(0.0, min(0.01, duration_s - elapsed)))
+            elapsed = time.perf_counter() - begin
 
         # Final drain
         for dev in self._open_devs:
@@ -199,7 +205,7 @@ class Ad3ClusterPowerMeter:
             if dev is primary and remaining_i:
                 cfg = dev.config
                 for k in range(len(remaining_i)):
-                    t = time.perf_counter() - self._t0
+                    t = first + (count + dev.lost + k) / cfg.sample_rate_hz
                     current_a = (remaining_i[k] - cfg.current_offset_v) * cfg.current_a_per_v
                     voltage_v = (remaining_v[k] - cfg.voltage_offset_v) * cfg.voltage_v_per_v
                     yield PowerSample(t_s=t, current_a=current_a, voltage_v=voltage_v)
@@ -249,7 +255,8 @@ class Ad3ClusterPowerMeter:
     def _read_buffer(self, dev: _OpenDevice) -> tuple[list[float], list[float]]:
         """Non-blocking read of available buffered samples."""
         sts = ctypes.c_int()
-        self.dwf.FDwfAnalogInStatus(dev.hdwf, ctypes.c_int(1), ctypes.byref(sts))
+        if self.dwf.FDwfAnalogInStatus(dev.hdwf, ctypes.c_int(1), ctypes.byref(sts)) == 0:
+            raise RuntimeError(f"The Analog Discovery {dev.config.device_index} does not answer any more")
 
         avail = ctypes.c_int()
         lost = ctypes.c_int()
@@ -258,6 +265,7 @@ class Ad3ClusterPowerMeter:
             dev.hdwf, ctypes.byref(avail), ctypes.byref(lost), ctypes.byref(corrupt)
         )
 
+        dev.lost = max(0, lost.value)
         n = avail.value
         if n <= 0:
             return [], []

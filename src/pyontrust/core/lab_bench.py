@@ -25,6 +25,9 @@ class CalibrationData:
     last_cal_date: str | None = None
     notes: str = ""
 
+    def corrects(self) -> bool:
+        return (self.current_offset_a, self.voltage_offset_v, self.gain_correction) != (0.0, 0.0, 1.0)
+
 
 @dataclass
 class InstrumentConfig:
@@ -38,6 +41,30 @@ class InstrumentConfig:
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.params.get(key, default)
+
+
+#: The names the actions of a profile look for, for a bench file that lists its instruments without names.
+USUAL_NAMES = {
+    "simulated": "power_meter", "ad3_dwf": "power_meter", "ad3_cluster": "power_meter", "ppk2": "power_meter",
+    "csv_file": "power_meter", "csv_process": "power_meter", "csv_replay": "power_meter", "sk120_psu": "psu", "sk120": "psu",
+}
+
+
+def _named(instruments: Any) -> dict[str, Any]:
+    if isinstance(instruments, dict):
+        return instruments
+    if not isinstance(instruments, list):
+        raise ValueError("instruments: expected an object or a list")
+    named: dict[str, Any] = {}
+    for item in instruments:
+        if not isinstance(item, dict) or not item.get("type"):
+            raise ValueError(f"instruments: each needs a 'type', not {item!r}")
+        base = str(item.get("name") or USUAL_NAMES.get(item["type"], item["type"]))
+        name, number = base, 2
+        while name in named:
+            name, number = f"{base}_{number}", number + 1
+        named[name] = {k: v for k, v in item.items() if k != "name"}
+    return named
 
 
 @dataclass
@@ -98,21 +125,34 @@ class LabBench:
         name = str(raw.get("name", "unnamed_bench"))
 
         # --- instruments ---
+        calibration: dict[str, CalibrationData] = {}
         instruments: dict[str, InstrumentConfig] = {}
-        for inst_name, inst_cfg in (raw.get("instruments") or {}).items():
+        for inst_name, inst_cfg in _named(raw.get("instruments") or {}).items():
             if not isinstance(inst_cfg, dict):
                 continue
-            inst_type = str(inst_cfg.pop("type", "unknown"))
-            enabled = bool(inst_cfg.pop("enabled", True))
+            inst_type = str(inst_cfg.get("type", "unknown"))
+            enabled = inst_cfg.get("enabled", True)
+            if not isinstance(enabled, bool):
+                raise ValueError(f"{inst_name}: enabled is true or false, not {enabled!r}")
+            own = inst_cfg.get("calibration") or {}
+            params = {**(inst_cfg.get("params") or {}),
+                      **{k: v for k, v in inst_cfg.items() if k not in ("type", "enabled", "params", "calibration")}}
             instruments[inst_name] = InstrumentConfig(
                 name=inst_name,
                 type=inst_type,
-                params=dict(inst_cfg),
+                params=params,
                 enabled=enabled,
             )
+            if own:
+                calibration[inst_name] = CalibrationData(
+                    current_offset_a=float(own.get("current_offset_a", own.get("offset_a", 0.0))),
+                    voltage_offset_v=float(own.get("voltage_offset_v", own.get("offset_v", 0.0))),
+                    gain_correction=float(own.get("gain_correction", own.get("gain", 1.0))),
+                    last_cal_date=own.get("last_cal_date", own.get("date")),
+                    notes=str(own.get("notes", "")),
+                )
 
         # --- calibration ---
-        calibration: dict[str, CalibrationData] = {}
         for cal_name, cal_cfg in (raw.get("calibration") or {}).items():
             if not isinstance(cal_cfg, dict):
                 continue

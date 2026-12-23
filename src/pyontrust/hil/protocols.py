@@ -124,7 +124,7 @@ class SPIController:
         dwf.FDwfDigitalSpiDataSet(hdwf, ctypes.c_int(0), ctypes.c_int(self._dio_mosi))  # DQ0 = MOSI
         dwf.FDwfDigitalSpiDataSet(hdwf, ctypes.c_int(1), ctypes.c_int(self._dio_miso))  # DQ1 = MISO
         dwf.FDwfDigitalSpiModeSet(hdwf, ctypes.c_int(self._mode))
-        dwf.FDwfDigitalSpiOrderSet(hdwf, ctypes.c_int(self._bit_order))
+        dwf.FDwfDigitalSpiOrderSet(hdwf, ctypes.c_int(1 if self._bit_order == SPIBitOrder.MSB_FIRST else 0))  # dwf.h: 1 is MSB first
         
         # Configure CS
         dwf.FDwfDigitalSpiSelect(hdwf, ctypes.c_int(self._dio_cs), ctypes.c_int(1))  # CS active low
@@ -621,7 +621,7 @@ class UARTController:
         dwf.FDwfDigitalUartRxSet(hdwf, ctypes.c_int(self._dio_rx))
         dwf.FDwfDigitalUartBitsSet(hdwf, ctypes.c_int(self._data_bits))
         dwf.FDwfDigitalUartStopSet(hdwf, ctypes.c_double(self._stop_bits))
-        dwf.FDwfDigitalUartParitySet(hdwf, ctypes.c_int(self._parity))
+        dwf.FDwfDigitalUartParitySet(hdwf, ctypes.c_int({1: 2, 2: 1}.get(self._parity, self._parity)))  # dwf.h: 1 even, 2 odd
     
     def _configure_bitbang(self) -> None:
         """Configure bit-bang UART."""

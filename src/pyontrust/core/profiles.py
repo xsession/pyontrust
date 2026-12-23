@@ -7,14 +7,17 @@ registry, recorder building, and test step composition.
 from __future__ import annotations
 
 import json
+import math
 import os
 import pathlib
 import subprocess
+import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
-from pyontrust.core.models import PowerTest, TestContext, TestStep
+from pyontrust.core.limits import TestSpec
+from pyontrust.core.models import PowerSample, PowerTest, TestContext, TestStep
 from pyontrust.core.runner import PowerTestRunner
 from pyontrust.instruments import create_instrument
 from pyontrust.instruments.simulated import SimulatedPowerMeter
@@ -26,6 +29,7 @@ class Profile:
     """Loaded test profile wrapping raw JSON config."""
 
     raw: dict[str, Any]
+    path: Optional[pathlib.Path] = None
 
     @property
     def name(self) -> str:
@@ -35,40 +39,110 @@ class Profile:
 def load_profile(path: str | os.PathLike[str]) -> Profile:
     """Load a profile from a JSON file."""
     p = pathlib.Path(path)
-    return Profile(raw=json.loads(p.read_text(encoding="utf-8")))
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{p}: a profile is a JSON object")
+    return Profile(raw=raw, path=p)
 
 
 def run_profile(
-    profile: Profile,
-    repo_root: str | os.PathLike[str],
+    profile: Profile | str | os.PathLike[str],
+    repo_root: Optional[str | os.PathLike[str]] = None,
     *,
+    artifacts_root: Optional[str | os.PathLike[str]] = None,
     lab_bench_path: Optional[str | os.PathLike[str]] = None,
+    limits: Optional[TestSpec] = None,
+    stop: Optional[threading.Event] = None,
+    bench_overrides: Optional[dict[str, Any]] = None,
+    meta: Optional[dict[str, Any]] = None,
 ) -> pathlib.Path:
-    """Execute a test profile and return the artifacts directory."""
-    repo_root = pathlib.Path(repo_root)
-    artifacts_root = profile.raw.get("artifacts_root") or str(repo_root / "artifacts")
+    """Execute a test profile (or the file of one) and return the artifacts directory.
 
-    # Merge lab bench + profile instruments
-    bench_instruments: dict[str, Any] = {}
+    ``artifacts_root`` wins over the profile's own, which wins over ``<repo_root>/artifacts``. With ``limits``, given
+    here or named in the profile, the run gets a ``verdict.json``.
+    """
+    if not isinstance(profile, Profile):
+        profile = load_profile(profile)
+    raw = profile.raw
+    root = artifacts_root or raw.get("artifacts_root") or pathlib.Path(repo_root or ".") / "artifacts"
+
+    # Everything that can be wrong in the files is found before an instrument is touched.
+    test = _build_test(raw)
+    limits = limits or _load_limits(profile)
+    if limits is not None:
+        unknown = set(limits.step_limits) - {step.name for step in test.steps}
+        if unknown:
+            raise ValueError(f"The limits name steps the profile does not have: {', '.join(sorted(unknown))}")
+
+    configs: dict[str, Any] = {}
+    calibration: dict[str, Any] = {}
     if lab_bench_path is not None:
         from pyontrust.core.lab_bench import LabBench
 
-        bench = LabBench.load(lab_bench_path)
-        bench_instruments = {
-            name: cfg.params | {"type": cfg.type}
-            for name, cfg in bench.enabled_instruments().items()
-        }
+        for name, cfg in LabBench.load(lab_bench_path).enabled_instruments().items():
+            configs[name] = cfg.params | {"type": cfg.type}
+            calibration[name] = cfg.calibration
+    for extra in (raw.get("instruments") or {}, bench_overrides or {}):    # these override the bench
+        configs.update(extra)
+        for name in extra:
+            calibration.pop(name, None)
 
-    # Profile-level instruments override bench defaults
-    raw_instruments = {**bench_instruments, **(profile.raw.get("instruments") or {})}
+    instruments = _build_instruments(configs)
+    for name, cal in calibration.items():
+        if hasattr(instruments[name], "capture") and cal.corrects():
+            instruments[name] = CalibratedMeter(instruments[name], cal)
+    recorders = _build_recorders(raw.get("recorders") or [])
 
-    instruments = _build_instruments(raw_instruments)
-    recorders = _build_recorders(profile.raw.get("recorders") or [])
-    test = _build_test(profile.raw)
-
-    runner = PowerTestRunner(artifacts_root=artifacts_root)
-    artifacts = runner.run(test=test, instruments=instruments, recorders=recorders, meta=profile.raw.get("meta"))
+    runner = PowerTestRunner(artifacts_root=root, stop=stop)
+    artifacts = runner.run(test=test, instruments=instruments, recorders=recorders,
+                           meta={**(raw.get("meta") or {}), **(meta or {})} or None, limits=limits)
     return artifacts.root_dir
+
+
+class CalibratedMeter:
+    """A power meter read through the calibration of the bench: ``(value - offset) * gain`` for the current."""
+
+    def __init__(self, meter: Any, calibration: Any) -> None:
+        self._meter, self._calibration = meter, calibration
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._meter, name)
+
+    def capture(self, duration_s: float) -> Iterator[PowerSample]:
+        cal = self._calibration
+        for s in self._meter.capture(duration_s=duration_s):
+            yield PowerSample(s.t_s, (s.current_a - cal.current_offset_a) * cal.gain_correction, s.voltage_v - cal.voltage_offset_v)
+
+
+def _load_limits(profile: Profile) -> Optional[TestSpec]:
+    """The profile's ``limits``: the limits themselves, or the name of their file, relative to the profile."""
+    given = profile.raw.get("limits")
+    if given is None:
+        return None
+    if isinstance(given, str):
+        path = pathlib.Path(given)
+        if profile.path is not None and not path.is_absolute():
+            path = profile.path.parent / path
+        given = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(given, dict):
+        raise ValueError("limits: expected an object, or the name of a file")
+    return TestSpec.from_dict(given)
+
+
+def flat_params(cfg: dict[str, Any]) -> dict[str, Any]:
+    """The parameters of an instrument or a recorder, written beside its type or below ``params``."""
+    nested = cfg.get("params") or {}
+    if not isinstance(nested, dict):
+        raise ValueError(f"params: expected an object, not {nested!r}")
+    return {**nested, **{k: v for k, v in cfg.items() if k not in ("type", "params")}}
+
+
+def flag(cfg: dict[str, Any], name: str, default: bool) -> bool:
+    """A yes or no. The text "false" is not one: taken for true it would switch an output on."""
+    value = cfg.get(name, default)
+    if not isinstance(value, bool):
+        raise ValueError(f"{name}: expected true or false, not {value!r}")
+    return value
 
 
 def _build_instruments(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -76,14 +150,12 @@ def _build_instruments(cfg: dict[str, Any]) -> dict[str, Any]:
     instruments: dict[str, Any] = {}
 
     for name, inst_cfg in cfg.items():
-        if not isinstance(inst_cfg, dict):
-            continue
-        p_type = inst_cfg.get("type", "simulated")
-        params = {k: v for k, v in inst_cfg.items() if k != "type"}
-        instruments[name] = create_instrument(p_type, params)
+        if not isinstance(inst_cfg, dict) or not inst_cfg.get("type"):
+            raise ValueError(f"Instrument {name!r} needs a 'type'")
+        instruments[name] = create_instrument(str(inst_cfg["type"]), flat_params(inst_cfg))
 
-    # Legacy fallback
-    if "power_meter" not in instruments and not cfg:
+    # Without any instrument the run is a simulation, and its results say so
+    if not cfg:
         instruments["power_meter"] = SimulatedPowerMeter()
 
     return instruments
@@ -91,28 +163,47 @@ def _build_instruments(cfg: dict[str, Any]) -> dict[str, Any]:
 
 def _build_recorders(items: list[dict[str, Any]]) -> list[Any]:
     """Build recorder instances from config list using the plugin registry."""
-    recs = []
-    for it in items:
-        r_type = it.get("type", "process")
-        params = {k: v for k, v in it.items() if k != "type"}
-        recs.append(create_recorder(r_type, params))
-    return recs
+    return [create_recorder(str(it.get("type", "process")), flat_params(it)) for it in items]
+
+
+def _timed_steps(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """The ``steps`` of a profile. The older flat ``actions`` list becomes steps: each ``run`` with a duration is one, and
+    the actions before it happen as it starts."""
+    if raw.get("steps") or not raw.get("actions"):
+        return raw.get("steps") or []
+    steps: list[dict[str, Any]] = []
+    before: list[dict[str, Any]] = []
+    for item in raw["actions"]:
+        if item.get("type") == "run" and "command" not in item:
+            steps.append({"name": item.get("name", f"step_{len(steps) + 1}"), "duration_s": item["duration_s"], "actions": before})
+            before = []
+        else:
+            before.append(item)
+    if before and steps:
+        steps.append({"name": "end", "duration_s": 0, "actions": before})
+    return steps
 
 
 def _build_test(raw: dict[str, Any]) -> PowerTest:
     name = str(raw.get("name", "profile_test"))
     desc = str(raw.get("description", ""))
-    steps_cfg = raw.get("steps") or []
+    steps_cfg = _timed_steps(raw)
 
     steps: list[TestStep] = []
     for step_cfg in steps_cfg:
         step_name = str(step_cfg.get("name", "step"))
+        if any(step.name == step_name for step in steps):
+            raise ValueError(f"Two steps are called {step_name!r}: their results could not be told apart")
         duration_s = float(step_cfg.get("duration_s", 1.0))
+        if not math.isfinite(duration_s) or duration_s < 0:
+            raise ValueError(f"Step {step_name!r}: duration_s is {duration_s}")
         actions_cfg = step_cfg.get("actions") or []
 
         action = _compose_actions(step_name, actions_cfg)
         steps.append(TestStep(name=step_name, duration_s=duration_s, action=action))
 
+    if not any(step.duration_s > 0 for step in steps):
+        raise ValueError(f"Profile {name!r} has no step with a duration, so it would measure nothing")
     return PowerTest(name=name, description=desc, steps=steps)
 
 
@@ -150,20 +241,21 @@ def _make_action(step_name: str, cfg: dict[str, Any]) -> Callable[[TestContext],
 
     if a_type == "flash":
         firmware = str(cfg["firmware"])
+        erase, reset = flag(cfg, "erase", True), flag(cfg, "reset", True)
         target = str(cfg.get("instrument", "jlink"))
 
         def _flash(ctx: TestContext) -> None:
             jlink = ctx.instruments.get(target)
             if jlink is None or not hasattr(jlink, "flash"):
                 raise RuntimeError(f"Instrument '{target}' does not support flash()")
-            jlink.flash(firmware, erase=cfg.get("erase", True), reset=cfg.get("reset", True))
+            jlink.flash(firmware, erase=erase, reset=reset)
             ctx.mark("flash", firmware=firmware, step=step_name)
 
         return _flash
 
     if a_type == "reset_target":
         target = str(cfg.get("instrument", "jlink"))
-        halt = bool(cfg.get("halt", False))
+        halt = flag(cfg, "halt", False)
 
         def _reset(ctx: TestContext) -> None:
             jlink = ctx.instruments.get(target)
@@ -189,7 +281,7 @@ def _make_action(step_name: str, cfg: dict[str, Any]) -> Callable[[TestContext],
 
     if a_type == "enable_output":
         target = str(cfg.get("instrument", "psu"))
-        on = bool(cfg.get("on", True))
+        on = flag(cfg, "on", True)
 
         def _enable_output(ctx: TestContext) -> None:
             psu = ctx.instruments.get(target)
@@ -209,7 +301,8 @@ def _make_action(step_name: str, cfg: dict[str, Any]) -> Callable[[TestContext],
             if cam is None or not hasattr(cam, "snapshot"):
                 raise RuntimeError(f"Instrument '{target}' does not support snapshot()")
             out = ctx.artifacts.recorders_dir / filename
-            cam.snapshot(out)
+            if cam.snapshot(out) is False:
+                raise RuntimeError(f"No snapshot was taken by '{target}'")
             ctx.mark("snapshot", path=str(out), step=step_name)
 
         return _snapshot
@@ -222,11 +315,13 @@ def _make_action(step_name: str, cfg: dict[str, Any]) -> Callable[[TestContext],
             if rf is None or not hasattr(rf, "sweep"):
                 raise RuntimeError(f"Instrument '{target}' does not support sweep()")
             out = ctx.artifacts.recorders_dir / f"sweep_{step_name}.csv"
-            rf.sweep(
+            done = rf.sweep(
                 out,
                 freq_start_mhz=int(cfg.get("freq_start_mhz", 700)),
                 freq_stop_mhz=int(cfg.get("freq_stop_mhz", 6000)),
             )
+            if done is False:
+                raise RuntimeError(f"'{target}' made no sweep")
             ctx.mark("rf_sweep", path=str(out), step=step_name)
 
         return _sweep

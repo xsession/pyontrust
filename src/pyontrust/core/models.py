@@ -78,7 +78,8 @@ class PowerTrace:
             energy_j += p_avg * dt
 
         avg_current_a = (charge_c / duration_s) if duration_s > 0 else float(currents[0])
-        avg_voltage_v = sum(voltages) / len(voltages)
+        volt_s = sum(0.5 * (a.voltage_v + b.voltage_v) * max(0.0, b.t_s - a.t_s) for a, b in zip(self.samples, self.samples[1:]))
+        avg_voltage_v = (volt_s / duration_s) if duration_s > 0 else sum(voltages) / len(voltages)
         avg_power_w = (energy_j / duration_s) if duration_s > 0 else float(self.samples[0].power_w)
 
         return PowerSummary(
@@ -91,6 +92,27 @@ class PowerTrace:
             energy_j=energy_j,
             avg_power_w=avg_power_w,
         )
+
+
+def join_summaries(parts: list[PowerSummary]) -> PowerSummary:
+    """The steps of a test as one: what was measured, without the pauses between the steps."""
+    parts = [p for p in parts if p.samples]
+    if not parts:
+        return PowerTrace([]).summary()
+    if len(parts) == 1:
+        return parts[0]
+    duration = sum(p.duration_s for p in parts)
+    weight = [p.duration_s for p in parts] if duration > 0 else [1.0] * len(parts)
+    whole = sum(weight)
+
+    def mean(name: str) -> float:
+        return sum(getattr(p, name) * w for p, w in zip(parts, weight)) / whole
+
+    return PowerSummary(
+        duration_s=duration, samples=sum(p.samples for p in parts), avg_current_a=mean("avg_current_a"),
+        max_current_a=max(p.max_current_a for p in parts), avg_voltage_v=mean("avg_voltage_v"),
+        charge_c=sum(p.charge_c for p in parts), energy_j=sum(p.energy_j for p in parts), avg_power_w=mean("avg_power_w"),
+    )
 
 
 @dataclass

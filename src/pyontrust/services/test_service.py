@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from pyontrust.core.models import PowerTest, TestArtifacts
-from pyontrust.core.runner import PowerTestRunner
-from pyontrust.core.profiles import Profile, load_profile, run_profile
+from pyontrust.core.runner import PowerTestRunner, RunStopped
+from pyontrust.core.profiles import load_profile, run_profile
 
 logger = logging.getLogger("pyontrust.services.test_service")
 
@@ -28,6 +28,15 @@ class RunState(enum.Enum):
     STOPPING = "stopping"
     FINISHED = "finished"
     ERROR = "error"
+    STOPPED = "stopped"
+
+
+def find_profile(name: Any) -> pathlib.Path:
+    """A profile by its path, also as written from ``data/`` or by its bare name."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("name the profile's file")
+    places = (pathlib.Path(name), pathlib.Path("data") / name, pathlib.Path("data/profiles") / name, pathlib.Path("data/profiles") / f"{name}.json")
+    return next((p for p in places if p.is_file()), places[0])
 
 
 @dataclass
@@ -77,6 +86,7 @@ class TestService:
                 "state": self._state.value,
                 "profile": self._current_profile,
                 "history_count": len(self._history),
+                "last_error": self._history[-1].error if self._history else None,
             }
 
     def history(self, limit: int = 50) -> list[dict[str, Any]]:
@@ -107,8 +117,16 @@ class TestService:
 
         Returns ``{"run_id": ..., "state": "running"}`` immediately.
         """
+        for given, what in ((bench_overrides, "bench_overrides"), (meta, "meta")):
+            if given is not None and not isinstance(given, dict):
+                return {"error": f"{what} is an object", "state": "refused"}
+        try:
+            profile = load_profile(find_profile(profile_path))
+        except (OSError, TypeError, ValueError) as exc:
+            return {"error": f"The profile cannot be read: {exc}", "state": "refused"}
+        profile_path = str(profile.path)
         with self._lock:
-            if self._state == RunState.RUNNING:
+            if self._state in (RunState.RUNNING, RunState.STOPPING):
                 return {"error": "A test is already running", "state": self._state.value}
             self._state = RunState.RUNNING
             self._stop_requested.clear()
@@ -126,11 +144,13 @@ class TestService:
             )
             try:
                 result = run_profile(
-                    profile_path,
-                    artifacts_root=str(self._artifacts_root),
+                    profile, artifacts_root=self._artifacts_root, stop=self._stop_requested,
+                    bench_overrides=bench_overrides, meta=meta,
                 )
                 record.artifacts_dir = str(result) if result else None
                 record.state = RunState.FINISHED
+            except RunStopped as exc:
+                record.state, record.error = RunState.STOPPED, str(exc)
             except Exception as exc:
                 logger.exception("Profile run failed: %s", exc)
                 record.state = RunState.ERROR
@@ -146,9 +166,9 @@ class TestService:
                 self._fire_state_change(record.state, {"run_id": run_id})
 
         t = threading.Thread(target=_worker, name=f"test-{run_id}", daemon=True)
-        t.start()
         with self._lock:
             self._current_thread = t
+        t.start()
 
         self._fire_state_change(RunState.RUNNING, {"run_id": run_id})
         return {"run_id": run_id, "state": RunState.RUNNING.value}
@@ -163,14 +183,14 @@ class TestService:
     ) -> dict[str, str]:
         """Start a PowerTest directly (non-profile path)."""
         with self._lock:
-            if self._state == RunState.RUNNING:
+            if self._state in (RunState.RUNNING, RunState.STOPPING):
                 return {"error": "A test is already running", "state": self._state.value}
             self._state = RunState.RUNNING
             self._stop_requested.clear()
             self._current_profile = test.name
 
         run_id = f"{int(time.time())}_{test.name}"
-        runner = PowerTestRunner(artifacts_root=str(self._artifacts_root))
+        runner = PowerTestRunner(artifacts_root=self._artifacts_root, stop=self._stop_requested)
 
         def _worker() -> None:
             record = RunRecord(
@@ -187,6 +207,8 @@ class TestService:
                 )
                 record.artifacts_dir = str(artifacts.root_dir)
                 record.state = RunState.FINISHED
+            except RunStopped as exc:
+                record.state, record.error = RunState.STOPPED, str(exc)
             except Exception as exc:
                 logger.exception("Test run failed: %s", exc)
                 record.state = RunState.ERROR
@@ -200,9 +222,9 @@ class TestService:
                 self._fire_state_change(record.state, {"run_id": run_id})
 
         t = threading.Thread(target=_worker, name=f"test-{run_id}", daemon=True)
-        t.start()
         with self._lock:
             self._current_thread = t
+        t.start()
         return {"run_id": run_id, "state": RunState.RUNNING.value}
 
     def request_stop(self) -> dict[str, str]:

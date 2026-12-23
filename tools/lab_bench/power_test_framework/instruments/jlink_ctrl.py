@@ -206,6 +206,8 @@ class JLinkController:
             mode="w", suffix=".jlink", delete=False, encoding="utf-8"
         ) as f:
             for cmd in commands:
+                if "\n" in cmd or "\r" in cmd:                 # a line of the script is a command
+                    raise ValueError(f"Not a file name: {cmd!r}")
                 f.write(cmd + "\n")
             script_path = f.name
 
@@ -216,6 +218,7 @@ class JLinkController:
                 "-If", self.interface.upper(),
                 "-Speed", str(self.speed_khz),
                 "-AutoConnect", "1",
+                "-ExitOnError", "1",
                 "-CommandFile", script_path,
             ]
             if self.serial != "auto":
@@ -229,7 +232,7 @@ class JLinkController:
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             if result.returncode != 0:
-                logger.warning("J-Link returned rc=%d: %s", result.returncode, result.stderr[:500])
+                raise RuntimeError(f"J-Link ended with {result.returncode}: {(result.stderr or result.stdout)[-500:].strip()}")
             return result.stdout
         finally:
             try:

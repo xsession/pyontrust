@@ -58,8 +58,9 @@ class ArtifactService:
         Each direct child directory that contains ``meta.json`` is
         treated as a test-run artifact.
         """
-        self._index.clear()
+        index: dict[str, ArtifactEntry] = {}
         if not self._root.is_dir():
+            self._index = index
             logger.debug("Artifact root does not exist: %s", self._root)
             return []
 
@@ -93,8 +94,9 @@ class ArtifactService:
             entry.has_report = (child / "report.md").is_file()
             entry.has_verdict = (child / "verdict.json").is_file()
 
-            self._index[entry.run_id] = entry
+            index[entry.run_id] = entry
             entries.append(entry)
+        self._index = index                                    # in one go: others read it meanwhile
 
         # Sort newest first
         entries.sort(key=lambda e: e.created, reverse=True)
@@ -107,9 +109,7 @@ class ArtifactService:
         self, *, limit: int = 100, name_filter: str | None = None,
     ) -> list[dict[str, Any]]:
         """Return index entries as JSON-serialisable dicts."""
-        if not self._index:
-            self.scan()
-
+        self.scan()                                            # runs come and go
         entries = list(self._index.values())
         if name_filter:
             q = name_filter.lower()
@@ -125,13 +125,16 @@ class ArtifactService:
                 "has_summary": e.has_summary,
                 "has_report": e.has_report,
                 "has_verdict": e.has_verdict,
+                "verdict": e.meta.get("verdict"),
+                "error": e.meta.get("error"),
+                "simulated": e.meta.get("simulated", []),
             }
             for e in entries[:limit]
         ]
 
     def get(self, run_id: str) -> ArtifactEntry | None:
         """Get a single entry by run-ID."""
-        if not self._index:
+        if run_id not in self._index:
             self.scan()
         return self._index.get(run_id)
 
@@ -146,7 +149,7 @@ class ArtifactService:
         run_dir = pathlib.Path(entry.run_dir)
         target = (run_dir / filename).resolve()
         # Path-traversal guard
-        if not str(target).startswith(str(run_dir.resolve())):
+        if not target.is_relative_to(run_dir.resolve()):
             logger.warning("Path traversal attempt: %s / %s", run_id, filename)
             return None
         if not target.is_file():
@@ -163,7 +166,7 @@ class ArtifactService:
             return None
         run_dir = pathlib.Path(entry.run_dir)
         target = (run_dir / filename).resolve()
-        if not str(target).startswith(str(run_dir.resolve())):
+        if not target.is_relative_to(run_dir.resolve()):
             return None
         if not target.is_file():
             return None

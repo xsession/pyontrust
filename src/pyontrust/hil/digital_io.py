@@ -141,6 +141,7 @@ class DigitalIO:
             True if high, False if low
         """
         status = ctypes.c_uint()
+        self.ad3.dwf.FDwfDigitalIOStatus(self.ad3.hdwf)         # fetches the levels: without it they are old ones
         self.ad3.dwf.FDwfDigitalIOInputStatus(self.ad3.hdwf, ctypes.byref(status))
         return bool(status.value & (1 << channel))
     
@@ -151,6 +152,7 @@ class DigitalIO:
             16-bit value with current state of all DIO channels
         """
         status = ctypes.c_uint()
+        self.ad3.dwf.FDwfDigitalIOStatus(self.ad3.hdwf)         # fetches the levels: without it they are old ones
         self.ad3.dwf.FDwfDigitalIOInputStatus(self.ad3.hdwf, ctypes.byref(status))
         return status.value
     

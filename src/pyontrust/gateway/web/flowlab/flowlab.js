@@ -1356,11 +1356,11 @@
         }
 
         if (result.verdict) {
-          consoleLog('🏁 Verdict: ' + result.verdict);
+          consoleLog('🏁 Verdict: ' + result.verdict + (result.simulated?.length ? ' (with simulated data)' : ''));
         }
 
-        statusEl.textContent = result.verdict || 'done';
-        statusEl.className = 'badge ' + (result.verdict === 'PASS' ? 'badge-ok' : result.verdict === 'FAIL' ? 'badge-err' : 'badge-info');
+        statusEl.textContent = (result.verdict || 'done') + (result.simulated?.length ? ' · simulated' : '');
+        statusEl.className = 'badge ' + (result.verdict === 'PASS' ? 'badge-ok' : result.verdict ? 'badge-err' : 'badge-info');
       }
     } catch (err) {
       consoleLog('❌ Execution failed: ' + err.message);

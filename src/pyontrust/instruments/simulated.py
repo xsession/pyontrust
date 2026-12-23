@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 import time
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any, ClassVar, Iterable
 
 from pyontrust.core.models import PowerSample
 
@@ -16,6 +16,8 @@ class SimulatedPowerMeter:
 
     Useful for CI and for developing test logic without lab hardware.
     """
+
+    simulated: ClassVar[bool] = True
 
     sample_rate_hz: float = 1000.0
     voltage_v: float = 3.0

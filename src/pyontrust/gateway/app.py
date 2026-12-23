@@ -10,6 +10,7 @@ Run standalone::
 """
 from __future__ import annotations
 
+import importlib
 import json
 import logging
 import math
@@ -18,8 +19,9 @@ import pathlib
 from importlib.metadata import entry_points
 from typing import Any
 
-from flask import Flask
+from flask import Blueprint, Flask, jsonify
 from flask.json.provider import DefaultJSONProvider
+from markupsafe import escape
 
 logger = logging.getLogger("pyontrust.gateway")
 
@@ -67,6 +69,44 @@ class SafeJSONProvider(DefaultJSONProvider):
         if isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)):
             return None
         return obj
+
+
+# ── Pages ───────────────────────────────────────────────────────────────
+
+# module in pyontrust.gateway.blueprints, where it is served
+BLUEPRINTS: tuple[tuple[str, str | None], ...] = (
+    ("shell", None),                                           # serves / and /static/shell/
+    ("diagnostic", "/diag"), ("hil", "/hil"), ("csv_plotter", "/csv"), ("bench", "/bench"), ("artifacts", "/artifacts"),
+    ("config", "/config"), ("flowlab", "/flowlab"), ("can_diag", "/can"), ("thermal_measurement", "/thermal"),
+    ("microscopy", "/micro"), ("scan3d", "/scan3d"), ("spectroscopy", "/spec"), ("ifdoc", "/ifdoc"),
+    ("waveforms", "/waveforms"),
+)
+
+
+def _missing_page(module: str, package: str) -> Blueprint:
+    """Stands in for a page whose Python package is not installed; the others go on working."""
+    bp = Blueprint(module, __name__)
+    text = f"This page needs the Python package '{package}'"
+
+    @bp.route("/", defaults={"path": ""}, methods=["GET", "POST", "DELETE"])
+    @bp.route("/<path:path>", methods=["GET", "POST", "DELETE"])
+    def missing(path: str) -> Any:
+        if path:
+            return jsonify({"error": text}), 503
+        from pyontrust.gateway.middleware import INSTALL_NAMES
+        return (f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Not installed</title>
+<link rel="stylesheet" href="/static/shell/shell.css"><link rel="stylesheet" href="/static/shell/ui-foundation.css">
+<link rel="stylesheet" href="/static/shell/host-theme.css"><script src="/static/shell/host-theme.js"></script></head>
+<body><main class="empty-state" style="margin:24px;min-height:220px">
+<div><h1 style="margin:0 0 8px;font-size:15px;color:var(--fg)">{escape(text)}.</h1>
+<p style="margin:0 0 10px">The other tools work without it. Install it into the Python that runs the gateway, then start the
+gateway again:</p>
+<code style="display:inline-block;padding:5px 10px;border:1px solid var(--border);background:var(--bg3);color:var(--fg);
+user-select:all">pip install {escape(INSTALL_NAMES.get(package, package))}</code></div></main></body></html>"""), 503
+
+    return bp
 
 
 # ── Application factory ─────────────────────────────────────────────────
@@ -119,37 +159,17 @@ def create_app(
     app.extensions["log_service"].ensure_channels()
 
     # ── Register built-in Blueprints ────────────────────────────────
-    from pyontrust.gateway.blueprints.shell import bp as shell_bp
-    from pyontrust.gateway.blueprints.hil import bp as hil_bp
-    from pyontrust.gateway.blueprints.csv_plotter import bp as csv_bp
-    from pyontrust.gateway.blueprints.bench import bp as bench_bp
-    from pyontrust.gateway.blueprints.artifacts import bp as artifacts_bp
-    from pyontrust.gateway.blueprints.config import bp as config_bp
-    from pyontrust.gateway.blueprints.flowlab import bp as flowlab_bp
-    from pyontrust.gateway.blueprints.diagnostic import bp as diag_bp
-    from pyontrust.gateway.blueprints.can_diag import bp as can_bp
-    from pyontrust.gateway.blueprints.thermal_measurement import bp as thermal_bp
-    from pyontrust.gateway.blueprints.microscopy import bp as micro_bp
-    from pyontrust.gateway.blueprints.scan3d import bp as scan3d_bp
-    from pyontrust.gateway.blueprints.spectroscopy import bp as spec_bp
-    from pyontrust.gateway.blueprints.ifdoc import bp as ifdoc_bp
-    from pyontrust.gateway.blueprints.waveforms import bp as waveforms_bp
-
-    app.register_blueprint(shell_bp)  # serves / and /static/shell/
-    app.register_blueprint(diag_bp, url_prefix="/diag")
-    app.register_blueprint(hil_bp, url_prefix="/hil")
-    app.register_blueprint(csv_bp, url_prefix="/csv")
-    app.register_blueprint(bench_bp, url_prefix="/bench")
-    app.register_blueprint(artifacts_bp, url_prefix="/artifacts")
-    app.register_blueprint(config_bp, url_prefix="/config")
-    app.register_blueprint(flowlab_bp, url_prefix="/flowlab")
-    app.register_blueprint(can_bp, url_prefix="/can")
-    app.register_blueprint(thermal_bp, url_prefix="/thermal")
-    app.register_blueprint(micro_bp, url_prefix="/micro")
-    app.register_blueprint(scan3d_bp, url_prefix="/scan3d")
-    app.register_blueprint(spec_bp, url_prefix="/spec")
-    app.register_blueprint(ifdoc_bp, url_prefix="/ifdoc")
-    app.register_blueprint(waveforms_bp, url_prefix="/waveforms")
+    app.extensions["unavailable"] = {}
+    for module, prefix in BLUEPRINTS:
+        try:
+            blueprint = importlib.import_module(f"pyontrust.gateway.blueprints.{module}").bp
+        except ModuleNotFoundError as exc:
+            if (exc.name or "").split(".")[0] == "pyontrust":
+                raise                                          # a mistake of ours, not a package that is not installed
+            logger.warning("%s is not available: it needs the Python package %s", prefix, exc.name)
+            app.extensions["unavailable"][prefix.strip("/")] = exc.name
+            blueprint = _missing_page(module, str(exc.name))
+        app.register_blueprint(blueprint, url_prefix=prefix)
 
     # ── Auto-discover plugin Blueprints ─────────────────────────────
     try:
@@ -171,7 +191,7 @@ def create_app(
     # ── Health-check endpoint ───────────────────────────────────────
     @app.route("/api/health")
     def health():
-        return {"status": "ok", "version": _get_version()}
+        return {"status": "ok", "version": _get_version(), "unavailable": app.extensions["unavailable"]}
 
     logger.info("Gateway app created — %d blueprints registered", len(app.blueprints))
     return app
@@ -191,6 +211,8 @@ def main() -> None:
     """CLI entry point: ``python -m pyontrust.gateway.app``."""
     import argparse
 
+    from pyontrust.gateway.middleware import LOOPBACK
+
     parser = argparse.ArgumentParser(description="pyontrust gateway server")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PYONTRUST_PORT", "5200")))
@@ -207,6 +229,7 @@ def main() -> None:
     app = create_app(
         artifacts_root=args.artifacts,
         bench_path=args.bench,
+        extra_config={"LOCAL_ONLY": args.host in LOOPBACK},
     )
     app.run(host=args.host, port=args.port, debug=args.debug)
 

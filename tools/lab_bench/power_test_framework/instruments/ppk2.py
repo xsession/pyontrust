@@ -25,6 +25,8 @@ from ..core import PowerSample
 
 logger = logging.getLogger("pyontrust.instruments.ppk2")
 
+NATIVE_RATE_HZ = 100_000.0
+
 
 @dataclass
 class Ppk2PowerMeter:
@@ -95,6 +97,11 @@ class Ppk2PowerMeter:
 
         self._ppk2.start_measuring()
         start = time.perf_counter()
+        # The PPK2 always sends NATIVE_RATE_HZ: a lower rate is the average of so many of them, on their own clock.
+        factor = max(1, round(NATIVE_RATE_HZ / self.sample_rate_hz))
+        voltage_v = self.source_voltage_mv * 1e-3
+        pending: list[float] = []
+        done = 0
 
         try:
             while (time.perf_counter() - start) < duration_s:
@@ -109,29 +116,28 @@ class Ppk2PowerMeter:
                 if not samples:
                     continue
 
-                now = time.perf_counter()
-                n = len(samples)
-                dt = 1.0 / self.sample_rate_hz
-                # Distribute timestamps evenly over the batch
-                t_base = now - self._t0 - (n * dt)
-
-                for i, current_ua in enumerate(samples):
-                    t_s = t_base + (i * dt)
-                    current_a = float(current_ua) * 1e-6
-                    voltage_v = float(self.source_voltage_mv) * 1e-3
+                pending.extend(float(ua) for ua in samples)
+                for i in range(0, len(pending) - factor + 1, factor):
                     yield PowerSample(
-                        t_s=max(0.0, t_s),
-                        current_a=current_a,
+                        t_s=(start - self._t0) + done / NATIVE_RATE_HZ,
+                        current_a=sum(pending[i:i + factor]) / factor * 1e-6,
                         voltage_v=voltage_v,
                     )
+                    done += factor
+                del pending[:len(pending) // factor * factor]
         finally:
             try:
                 self._ppk2.stop_measuring()
             except Exception:
                 pass
 
-    def set_voltage(self, voltage_mv: int) -> None:
-        """Change source voltage live (source mode only)."""
+    def set_voltage(self, voltage_v: float) -> None:
+        """Change source voltage live (source mode only). Volts, as every supply here takes them."""
+        voltage_mv = round(voltage_v * 1000)
+        if self.mode != "source":
+            raise RuntimeError("The PPK2 measures only: it has no voltage to set in ampere mode")
+        if not 800 <= voltage_mv <= 5000:
+            raise ValueError(f"The PPK2 supplies 0.8 to 5 V, not {voltage_v} V")
         if self._ppk2 is None:
             raise RuntimeError("PPK2 not open")
         self._ppk2.set_source_voltage(voltage_mv)

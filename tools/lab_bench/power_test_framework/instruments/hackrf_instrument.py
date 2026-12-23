@@ -221,6 +221,7 @@ class HackRfInstrument:
         )
         if result.returncode != 0:
             logger.warning("hackrf_sweep rc=%d: %s", result.returncode, result.stderr[:500])
+            return False
         return True
 
     # ---- Quick power measurement -----------------------------------------

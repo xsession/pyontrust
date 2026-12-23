@@ -14,9 +14,10 @@ from __future__ import annotations
 import json
 import logging
 import pathlib
+import re
 import threading
 
-from flask import Blueprint, current_app, jsonify, request, send_from_directory
+from flask import Blueprint, abort, current_app, jsonify, make_response, request, send_from_directory
 
 from pyontrust.gateway.flowlab_engine import FlowLabEngine
 from pyontrust.gateway.hil_flowlab_converter import diagram_to_hil, hil_to_diagram
@@ -26,7 +27,7 @@ logger = logging.getLogger("pyontrust.gateway.flowlab")
 
 _WEB_DIR = pathlib.Path(__file__).resolve().parent.parent / "web" / "flowlab"
 _SAVE_DIR = pathlib.Path("data") / "flowlab_diagrams"
-_HIL_DIR = pathlib.Path(".") / "profiles"
+_HIL_DIR = pathlib.Path("data") / "profiles"        # the folder the Configuration page lists
 
 bp = Blueprint(
     "flowlab",
@@ -34,6 +35,13 @@ bp = Blueprint(
     static_folder=str(_WEB_DIR),
     static_url_path="/static",
 )
+
+def _file(folder: pathlib.Path, name: object) -> pathlib.Path:
+    """The file of a diagram or profile; a name is a plain name, never a way out of its folder."""
+    if not isinstance(name, str) or not re.fullmatch(r"[\w-][\w .()+-]{0,99}", name):
+        abort(make_response(jsonify({"error": "A name has letters, digits, spaces and - _ . ( ) + only"}), 400))
+    return folder / f"{name}.json"
+
 
 # Shared engine instance per process
 _engine: FlowLabEngine | None = None
@@ -84,7 +92,7 @@ def save():
     diagram = body.get("diagram", {})
 
     _SAVE_DIR.mkdir(parents=True, exist_ok=True)
-    path = _SAVE_DIR / f"{name}.json"
+    path = _file(_SAVE_DIR, name)
     path.write_text(json.dumps(diagram, indent=2), encoding="utf-8")
     logger.info("FlowLab diagram saved: %s", path)
     return jsonify({"success": True, "path": str(path)})
@@ -93,7 +101,7 @@ def save():
 @bp.route("/api/load")
 def load():
     name = request.args.get("name", "autosave")
-    path = _SAVE_DIR / f"{name}.json"
+    path = _file(_SAVE_DIR, name)
     if not path.exists():
         return jsonify({"diagram": None})
     try:
@@ -205,7 +213,7 @@ def import_diagram():
     # Load from saved diagrams by name
     name = body.get("name", "")
     if name:
-        path = _SAVE_DIR / f"{name}.json"
+        path = _file(_SAVE_DIR, name)
         if path.exists():
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
@@ -262,12 +270,12 @@ def save_hil():
         return jsonify({"error": "Empty or invalid diagram"}), 400
 
     diagram["name"] = name
+    path = _file(_HIL_DIR, name)
 
     try:
         profile = diagram_to_hil(diagram)
 
         _HIL_DIR.mkdir(parents=True, exist_ok=True)
-        path = _HIL_DIR / f"{name}.json"
         path.write_text(json.dumps(profile, indent=2), encoding="utf-8")
 
         logger.info("HIL profile saved: %s", path)
@@ -297,7 +305,7 @@ def import_hil():
         if not name:
             return jsonify({"error": "Provide 'profile' JSON or 'name' to load from disk"}), 400
 
-        path = _HIL_DIR / f"{name}.json"
+        path = _file(_HIL_DIR, name)
         if not path.exists():
             return jsonify({"error": f"Profile not found: {path}"}), 404
         try:
@@ -354,13 +362,13 @@ def run_hil():
 
         # Save as temp profile
         _HIL_DIR.mkdir(parents=True, exist_ok=True)
-        path = _HIL_DIR / f"_flowlab_run.json"
+        path = _HIL_DIR / "_flowlab_run.json"
         path.write_text(json.dumps(profile, indent=2), encoding="utf-8")
 
         # Try to start via test service
         try:
             from pyontrust.services.test_service import TestService
-            svc = current_app.config.get("test_service")
+            svc = current_app.extensions.get("test_service")
             if svc and isinstance(svc, TestService):
                 result = svc.start_profile(str(path))
                 return jsonify({

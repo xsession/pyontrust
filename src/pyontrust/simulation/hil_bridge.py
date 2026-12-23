@@ -273,14 +273,13 @@ class SimulationBackend:
         """Inject analog value into simulation (for ADC input)."""
         if self._renode:
             try:
-                # Convert voltage to ADC value (assuming 3.3V ref, 12-bit)
-                adc_value = int(voltage / 3.3 * 4095)
                 # Find ADC channel for pin
                 pin_to_channel = {
                     "PA15": 0, "PA16": 1, "PA17": 2, "PA18": 3,
                 }
-                channel = pin_to_channel.get(pin, 0)
-                self._renode.set_adc_value(channel, adc_value)
+                if pin not in pin_to_channel:
+                    raise ValueError(f"{pin} is no analog input ({', '.join(pin_to_channel)})")
+                self._renode.set_adc_value(pin_to_channel[pin], voltage)  # volts: the bridge makes the counts
             except Exception as e:
                 logger.warning(f"Failed to set ADC value for {pin}: {e}")
         

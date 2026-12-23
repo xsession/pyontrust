@@ -38,7 +38,7 @@ def index():
 @bp.route("/api/start", methods=["POST"])
 def start_test():
     body = request.get_json(force=True)
-    profile_path = body.get("profile")
+    profile_path = body.get("profile") if isinstance(body, dict) else None
     if not profile_path:
         return jsonify({"error": "Missing 'profile' field"}), 400
 
@@ -51,8 +51,13 @@ def start_test():
         bench_overrides=body.get("bench_overrides"),
         meta=body.get("meta"),
     )
-    status_code = 409 if "error" in result else 200
+    status_code = 200 if "error" not in result else 400 if result["state"] == "refused" else 409
     return jsonify(result), status_code
+
+
+@bp.route("/api/profiles")
+def profiles():
+    return jsonify(sorted(p.as_posix() for p in pathlib.Path("data/profiles").glob("*.json")))
 
 
 @bp.route("/api/stop", methods=["POST"])
