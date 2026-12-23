@@ -116,8 +116,12 @@ def register_middleware(app: Flask) -> None:
     @app.errorhandler(500)
     def _internal_error(e: Any) -> tuple:
         original = getattr(e, "original_exception", None)
-        if isinstance(original, ImportError) or "pip install" in str(original or ""):
-            # a tool that says itself what it lacks ("OpenCV (cv2) is required … pip install …"): pass it on
+        # A tool that says itself what it lacks ("OpenCV (cv2) is required … Install with: pip install …") is passed
+        # on. Only that: an ImportError of our own code (a wrong name, a circular import) is a fault and stays one,
+        # with its traceback in the log.
+        outside = isinstance(original, ImportError) and (getattr(original, "name", "") or "").split(".")[0] not in ("", "pyontrust")
+        says_so = isinstance(original, (RuntimeError, ImportError)) and "pip install" in str(original) and "required" in str(original).lower()
+        if outside or says_so:
             logger.warning("%s %s: %s", request.method, request.path, original)
             return jsonify({"error": str(original), "missing_package": True}), 503
         logger.exception("Internal server error on %s %s", request.method, request.path)

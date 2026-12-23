@@ -30,6 +30,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -88,7 +89,16 @@ PROGRAMS: tuple[tuple[str, str, str], ...] = (
     ("JLinkExe", "J-Link debug probes", "SEGGER's J-Link Software, from segger.com"),
 )
 
-_STAMP = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache") / "pyontrust" / "deps-failed.json"
+def _cache_dir() -> pathlib.Path:
+    try:
+        return pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache") / "pyontrust"
+    except (RuntimeError, KeyError):                        # no home folder can be found (a service account)
+        import tempfile
+        return pathlib.Path(tempfile.gettempdir()) / "pyontrust"
+
+
+_STAMP = _cache_dir() / "deps-failed.json"
+INSTALL_DEADLINE_S = 20 * 60        # one pip call; no network that never answers keeps the program from starting for ever
 RETRY_AFTER_S = 6 * 3600           # a failed install (no network) is not tried again at every start
 
 
@@ -113,6 +123,9 @@ def missing(kinds: Iterable[str] = ("standard",)) -> list[Package]:
     return [p for p in PACKAGES if p.kind in kinds and p.pip and not is_installed(p.module)]
 
 
+_PEP440 = re.compile(r"(\d+!)?\d+(\.\d+)*((a|b|rc)\d+)?(\.post\d+)?(\.dev\d+)?(\+[A-Za-z0-9]+([.][A-Za-z0-9]+)*)?")
+
+
 def _installed_pins() -> str:
     """Every distribution that is there, at the version it has: with these as constraints pip only adds. Without them
     a new package may pull a newer numpy under a program that was built for the one that is installed."""
@@ -121,7 +134,9 @@ def _installed_pins() -> str:
     pins: dict[str, str] = {}
     for dist in metadata.distributions():                      # in the order of sys.path
         name, version = dist.metadata["Name"] if dist.metadata else None, dist.version
-        if name and version and all(c.isalnum() or c in "._-" for c in name) and all(c.isalnum() or c in ".+!_-" for c in version):
+        # Only versions every pip reads (PEP 440): a system package like "0.1.43ubuntu1" would make pip refuse the
+        # whole file, and with it every install.
+        if name and version and all(c.isalnum() or c in "._-" for c in name) and _PEP440.fullmatch(version):
             # A package may be there twice (the environment's own and the system's): the first is the one imported.
             pins.setdefault(name.lower().replace("_", "-").replace(".", "-"), f"{name}=={version}")
     return "\n".join(sorted(pins.values())) + "\n"
@@ -142,8 +157,10 @@ def _pip(requirements: list[str], say: Callable[[str], None]) -> bool:
 
 
 def _run_pip(requirements: list[str], constraints: str, say: Callable[[str], None]) -> bool:
+    # --only-binary: a package without a wheel for this computer is not compiled for half an hour while the program
+    # does not start; it fails, and the tool that needs it says so.
     command = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--retries", "1",
-               "--timeout", "15", "--constraint", constraints, *requirements]
+               "--timeout", "15", "--only-binary", ":all:", "--constraint", constraints, *requirements]
     say("$ pip install " + " ".join(requirements) + "   (what is installed stays as it is)")
     try:
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -151,12 +168,46 @@ def _run_pip(requirements: list[str], constraints: str, say: Callable[[str], Non
     except OSError as error:
         say(f"pip could not be run: {error}")
         return False
-    for line in process.stdout or []:
-        line = line.rstrip()
-        if line and not line.lstrip().startswith(("Requirement already satisfied", "Downloading", "Using cached", "━", "Preparing",
-                                                   "Installing build", "Getting requirements")):
-            say(line)
-    return process.wait() == 0
+    import threading
+    late = threading.Timer(INSTALL_DEADLINE_S, process.kill)
+    late.daemon = True
+    late.start()
+    try:
+        for line in process.stdout or []:
+            line = line.rstrip()
+            if line and not line.lstrip().startswith(("Requirement already satisfied", "Downloading", "Using cached", "━", "Preparing",
+                                                       "Installing build", "Getting requirements")):
+                say(line)
+        code = process.wait()
+    finally:
+        late.cancel()
+    if code < 0:
+        say(f"pip did not finish within {INSTALL_DEADLINE_S // 60} minutes and was ended")
+    return code == 0
+
+
+class _OneAtATime:
+    """Two programs that start together (the Lab's bench and a gateway of one's own) must not both write into the same
+    site-packages: a lock file, held for the install. Where no lock can be had, the install goes on without one."""
+
+    def __enter__(self) -> "_OneAtATime":
+        self.handle = None
+        try:
+            import fcntl
+            folder = _cache_dir()
+            folder.mkdir(parents=True, exist_ok=True)
+            self.handle = open(folder / "install.lock", "w")       # noqa: SIM115 - held until __exit__
+            fcntl.flock(self.handle, fcntl.LOCK_EX)
+        except (ImportError, OSError):
+            pass
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        if self.handle is not None:
+            try:
+                self.handle.close()
+            except OSError:
+                pass
 
 
 def install(packages: Iterable[Package], say: Callable[[str], None] = print) -> dict[str, list[str]]:
@@ -165,15 +216,21 @@ def install(packages: Iterable[Package], say: Callable[[str], None] = print) -> 
     wanted = [p for p in packages if p.pip]
     if not wanted:
         return {"installed": [], "failed": []}
+    if getattr(sys, "frozen", False):
+        say("This is a packaged program: its Python cannot take packages. They belong into the package itself.")
+        return {"installed": [], "failed": [p.module for p in wanted]}
     if not is_installed("pip"):
         say("This Python has no pip, so nothing can be installed: python -m ensurepip, or install the packages yourself.")
         return {"installed": [], "failed": [p.module for p in wanted]}
-    if not _pip([p.pip for p in wanted], say) and len(wanted) > 1:
-        say("Not all of them could be installed together: one by one now.")
-        for package in wanted:
-            importlib.invalidate_caches()
-            if not is_installed(package.module):
-                _pip([package.pip], say)
+    with _OneAtATime():
+        importlib.invalidate_caches()
+        wanted = [p for p in wanted if not is_installed(p.module)]          # another program may have done it meanwhile
+        if wanted and not _pip([p.pip for p in wanted], say) and len(wanted) > 1:
+            say("Not all of them could be installed together: one by one now.")
+            for package in wanted:
+                importlib.invalidate_caches()
+                if not is_installed(package.module):
+                    _pip([package.pip], say)
     importlib.invalidate_caches()
     done = [p.module for p in wanted if is_installed(p.module)]
     return {"installed": done, "failed": [p.module for p in wanted if p.module not in done]}
@@ -247,6 +304,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="print the list as JSON")
     parser.add_argument("packages", nargs="*", help="with --install: only these (by the name they are imported under)")
     args = parser.parse_args(argv)
+    if (args.all or args.packages) and not args.install:
+        parser.error("--all and package names belong to --install")
     if args.install:
         if args.packages:
             unknown = sorted(set(args.packages) - {p.module for p in PACKAGES})
@@ -257,6 +316,7 @@ def main(argv: list[str] | None = None) -> int:
             for package in manual:
                 print(f"{package.module}: {package.hint}")
             result = install(lacking)
+            result["failed"] += [p.module for p in manual]                      # still missing: the exit code says so
         else:
             result = ensure(kinds=("standard", "hardware") if args.all else ("standard",), force=True)
         if not args.json:

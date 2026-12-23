@@ -44,8 +44,9 @@ def list_artifacts():
         folder = svc.root / str(entry.get("run_id", ""))
         verdict, summary, meta = (_read_json(folder / name) for name in ("verdict.json", "summary.json", "meta.json"))
         entry["verdict"] = verdict.get("verdict")
-        entry["failed"] = [f"{r.get('step') or 'run'}: {r.get('metric')}" for r in verdict.get("results") or []
-                           if r.get("verdict") not in (None, "PASS")]
+        results = verdict.get("results")
+        entry["failed"] = [f"{r.get('step') or 'run'}: {r.get('metric')}" for r in (results if isinstance(results, list) else [])
+                           if isinstance(r, dict) and r.get("verdict") not in (None, "PASS")]
         entry["summary"] = {k: v for k, v in summary.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
         entry["simulated"], entry["error"] = bool(meta.get("simulated")), str(meta.get("error") or "")
     return jsonify(entries)
@@ -59,62 +60,75 @@ def _read_json(path: pathlib.Path) -> dict:
         return {}
 
 
+_TRACES: dict[tuple[str, int, float, int], dict] = {}        # (file, size, time, points) -> the thinned trace
+LARGEST_TRACE = 512 * 1024 ** 2
+
+
+def _thinned(path: pathlib.Path, points: int) -> dict:
+    """At most ``points`` of a power trace: the lowest and the highest of each stretch, so peaks stay. The file is read
+    line by line (a long run at a fast meter is hundreds of megabytes), and the result is kept until the file changes:
+    the list asks for it again at every load."""
+    info = path.stat()
+    key = (str(path), info.st_size, info.st_mtime, points)
+    if key in _TRACES:
+        return _TRACES[key]
+    if info.st_size > LARGEST_TRACE:
+        raise ValueError(f"this trace is larger than {LARGEST_TRACE // 1024 ** 2} MiB")
+    # the number of samples, to know how many go into one stretch (about 30 bytes a line: a first guess, then exact)
+    with path.open("rb") as handle:
+        samples = max(0, sum(1 for _ in handle) - 1)
+    stretch = max(1, -(-samples * 2 // points))
+    out_t: list[float] = []
+    out_i: list[float] = []
+    low = high = None                                        # (current, time) of the stretch
+    count = 0
+    with path.open("r", encoding="utf-8", errors="replace") as handle:
+        next(handle, None)                                   # the heading
+        for line in handle:
+            cells = line.split(",", 2)
+            try:
+                t, current = float(cells[0]), float(cells[1])
+            except (ValueError, IndexError):
+                continue
+            if current != current:                           # NaN
+                continue
+            if low is None or current < low[0]:
+                low = (current, t)
+            if high is None or current > high[0]:
+                high = (current, t)
+            count += 1
+            if count == stretch:
+                for value, at in sorted({low, high}, key=lambda pair: pair[1]):
+                    out_t.append(at)
+                    out_i.append(value)
+                low = high = None
+                count = 0
+    if low is not None and high is not None:
+        for value, at in sorted({low, high}, key=lambda pair: pair[1]):
+            out_t.append(at)
+            out_i.append(value)
+    result = {"t_s": out_t, "current_a": out_i, "samples": samples}
+    if len(_TRACES) > 400:
+        _TRACES.clear()
+    _TRACES[key] = result
+    return result
+
+
 @bp.route("/api/<run_id>/trace")
 def trace(run_id: str):
     """The power trace of a run, thinned to at most ``points`` (min and max of each stretch, so peaks stay)."""
     svc = current_app.extensions.get("artifact_service")
     if svc is None:
         return jsonify({"error": "Artifact service not available"}), 503
-    content = svc.read_file(run_id, "power_trace.csv")
-    if content is None:
+    entry = svc.get(run_id)                                  # only a run that is in the index: no path from the request
+    path = pathlib.Path(entry.run_dir) / "power_trace.csv" if entry is not None else None
+    if path is None or not path.is_file():
         return jsonify({"error": "This run has no trace"}), 404
     points = max(10, min(4000, request.args.get("points", 300, type=int)))
-    t, current = [], []
-    for line in content.splitlines()[1:]:
-        cells = line.split(",")
-        try:
-            t.append(float(cells[0]))
-            current.append(float(cells[1]))
-        except (ValueError, IndexError):
-            continue
-    stretch = max(1, len(t) * 2 // points)
-    out_t, out_i = [], []
-    for start in range(0, len(t), stretch):
-        part = current[start:start + stretch]
-        low, high = min(range(len(part)), key=part.__getitem__), max(range(len(part)), key=part.__getitem__)
-        for k in sorted({low, high}):
-            out_t.append(t[start + k])
-            out_i.append(part[k])
-    return jsonify({"t_s": out_t, "current_a": out_i, "samples": len(t)})
-
-
-@bp.route("/api/scan", methods=["POST"])
-def scan():
-    svc = current_app.extensions.get("artifact_service")
-    if svc is None:
-        return jsonify({"error": "Artifact service not available"}), 503
-    entries = svc.scan()
-    return jsonify({"count": len(entries)})
-
-
-@bp.route("/api/<run_id>")
-def get_artifact(run_id: str):
-    svc = current_app.extensions.get("artifact_service")
-    if svc is None:
-        return jsonify({"error": "Artifact service not available"}), 503
-    entry = svc.get(run_id)
-    if entry is None:
-        return jsonify({"error": "Not found"}), 404
-    return jsonify({
-        "run_id": entry.run_id,
-        "test_name": entry.test_name,
-        "created": entry.created,
-        "has_trace": entry.has_trace,
-        "has_summary": entry.has_summary,
-        "has_report": entry.has_report,
-        "has_verdict": entry.has_verdict,
-        "meta": entry.meta,
-    })
+    try:
+        return jsonify(_thinned(path, points))
+    except (OSError, ValueError) as error:
+        return jsonify({"error": str(error)}), 413 if "larger" in str(error) else 500
 
 
 @bp.route("/api/<run_id>/files")

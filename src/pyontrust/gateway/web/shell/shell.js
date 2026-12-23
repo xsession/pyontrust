@@ -16,6 +16,7 @@
   const statusLabel = document.getElementById('status-label');
   const statusDetail = document.getElementById('status-detail');
   let activeTool = 'diag';
+  let pending = '';                              // the address the frame was last sent to
   let loadTimer = 0;
 
   const linkFor = tool => links.find(link => link.dataset.tool === tool);
@@ -74,8 +75,9 @@
       try { return new URL(frame.src, location.href).pathname; }
       catch { return ''; }
     })();
-    if (forceReload || currentPath !== target) {
+    if (forceReload || currentPath !== target || pending !== target) {
       setLoading(label);
+      pending = target;                          // a page still on its way does not count as shown
       frame.src = target;
     }
 
@@ -111,6 +113,7 @@
     // A link inside a tool may lead to another tool: the list and the header follow the page that is shown.
     try {
       const path = frame.contentWindow.location.pathname;
+      pending = path;                            // what is shown now is what was asked for last
       const shown = links.find(link => path.startsWith(link.getAttribute('href')));
       if (shown && shown.dataset.tool !== activeTool) {
         activeTool = shown.dataset.tool;

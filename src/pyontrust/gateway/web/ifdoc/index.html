@@ -690,6 +690,7 @@
   function showResult(resultEl, data, error) {
     resultEl.classList.toggle("is-error", !!error);
     if (error) { resultEl.textContent = error; return; }
+    if (data === null || typeof data !== 'object') { resultEl.textContent = data === null || data === undefined ? '(no value)' : String(data); return; }
     resultEl.innerHTML = Object.entries(data).map(([key, value]) => field(key, value)).join("");
     resultEl.title = JSON.stringify(data);
   }
@@ -702,7 +703,11 @@
       + `${entry.params ? "WRITE" : "READ"} ${esc(entry.endpoint)}${entry.params ? " " + esc(JSON.stringify(entry.params)) : ""} → ${esc(entry.error || JSON.stringify(entry.data))}</li>`).join("");
   }
 
+  let lastRequest = Promise.resolve();          // what the last pressed Read or Write is doing: "Read all" waits for it
   window.ifdocFetch = function(endpoint, params, resultEl) {
+    return (lastRequest = request(endpoint, params, resultEl));
+  };
+  function request(endpoint, params, resultEl) {
     resultEl.classList.remove("is-error");
     resultEl.textContent = "…";
     requestCount++;
@@ -727,7 +732,7 @@
       })
       .then(d => done(d))
       .catch(e => done(null, e.message || String(e)));
-  };
+  }
 
   window.ifdocRead = function(endpoint, resultEl) {
     ifdocFetch(endpoint, null, resultEl);
@@ -782,7 +787,7 @@
     for (const [i, button] of buttons.entries()) {
       all.textContent = `Reading ${i + 1} of ${buttons.length}…`;
       button.click();
-      await new Promise(resolve => setTimeout(resolve, 230));       // one after the other: a bus answers one request at a time
+      await lastRequest;                                             // one after the other: a bus answers one request at a time
     }
     all.textContent = "Read all on this tab"; all.disabled = false;
   });

@@ -24,7 +24,7 @@
   --accent: #e3a12f;
   --green: #4caf6a;
   --red: #e5484d;
-  --yellow: #e3a12f;
+  --yellow: #d9cf5c;                 /* not the accent's amber: a second trace beside an accent-coloured one must differ */
   --peach: #e67e22;
   --mauve: #8e5bd6;
   --pink: #c678a8;

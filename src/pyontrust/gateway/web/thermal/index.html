@@ -177,7 +177,7 @@ header .status-pill.simulated    { background: color-mix(in srgb, var(--yellow) 
   .stat-box .val { font-size: 18px; }
 }
 /* messages in the page instead of a dialog that stops everything */
-.thermal-msg { margin: 0 0 10px; padding: 7px 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); background: var(--bg2); font-size: 12px; }
+.thermal-msg { position: sticky; top: 0; z-index: 20; margin: 0 0 10px; padding: 7px 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); background: var(--bg2); font-size: 12px; }
 .thermal-msg.error { border-left-color: var(--red); color: var(--red); }
 /* the thermal picture */
 .heat-wrap { display: flex; gap: 10px; align-items: stretch; }
@@ -650,6 +650,14 @@ async function refreshStatus() {
     const pill = document.getElementById('cam-status');
 
     if (d.camera_status === 'connected') {
+      // a camera was plugged in after the page chose the simulated one: measure with it, as the note promised
+      if (choseSimulated && !cameraChosenByHand) {
+        document.getElementById('cfg-camera-mode').value = 'seek';
+        document.getElementById('live-camera-mode').value = 'seek';
+        choseSimulated = false;
+        showSimulatedSettings();
+        notify('The thermal camera is connected: measurements use it now.', false);
+      }
       pill.className = 'status-pill connected';
       pill.textContent = '● ' + (d.camera_info.type || 'Connected');
     } else if (d.camera_status === 'not_connected') {
@@ -659,6 +667,8 @@ async function refreshStatus() {
       if (!cameraChosenByHand) {
         document.getElementById('cfg-camera-mode').value = 'simulated';
         document.getElementById('live-camera-mode').value = 'simulated';
+        choseSimulated = true;
+        showSimulatedSettings();
         document.getElementById('live-stream-meta').textContent = 'No camera is connected, so there is no stream. Capture Frame below works with the simulated camera.';
         notify('No thermal camera is connected, so the simulated one is chosen. Plug in a Seek camera and press Refresh status to measure for real.', false);
       }
@@ -765,11 +775,12 @@ function resetUI() {
 let notifyTimer = null;
 function notify(text, isError = true) {
   const bar = document.getElementById('thermal-msg');
+  if (!isError && !bar.hidden && bar.classList.contains('error')) return;       // a note does not cover an error that is shown
   bar.textContent = String(text); bar.className = 'thermal-msg' + (isError ? ' error' : ''); bar.hidden = false;
   clearTimeout(notifyTimer);
   if (!isError) notifyTimer = setTimeout(() => { bar.hidden = true; }, 15000);
 }
-let cameraChosenByHand = false;
+let cameraChosenByHand = false, choseSimulated = false;
 function showSimulatedSettings() {
   const card = document.getElementById('cfg-sim-base').closest('.card');
   if (card) card.style.display = document.getElementById('cfg-camera-mode').value === 'simulated' ? '' : 'none';

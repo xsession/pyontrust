@@ -15,8 +15,11 @@
 
   function show(theme) {
     root.dataset.host = 'embeddyn';
+    const changed = root.dataset.theme !== theme || root.dataset.host !== 'embeddyn';
     root.dataset.theme = theme;
     tokens = {};
+    // charts are pictures: what is drawn keeps its colours until it is drawn again, which every chart does on resize
+    if (changed && document.readyState !== 'loading') setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
     for (const frame of document.querySelectorAll('iframe')) {
       try { frame.contentWindow?.postMessage({type: 'embeddyn:theme', theme}, location.origin); } catch { /* not loaded */ }
     }

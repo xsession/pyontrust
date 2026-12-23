@@ -20,7 +20,16 @@ import pathlib
 from importlib.metadata import entry_points
 from typing import Any
 
-from flask import Blueprint, Flask, jsonify
+try:
+    from flask import Blueprint, Flask, jsonify
+except ModuleNotFoundError:                                 # the gateway's own package: nothing below works without it
+    if __name__ != "__main__" or os.environ.get("PYONTRUST_AUTO_INSTALL", "1").lower() in ("0", "no", "false", "off"):
+        raise
+    from pyontrust import deps
+
+    deps.ensure(say=lambda line: print(line, flush=True), force=True)       # python -m pyontrust.gateway.app: install, go on
+    importlib.invalidate_caches()
+    from flask import Blueprint, Flask, jsonify
 from flask.json.provider import DefaultJSONProvider
 from markupsafe import escape
 

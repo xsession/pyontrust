@@ -91,11 +91,15 @@ def history():
         run["artifact"] = folder.name
         try:
             verdict = json.loads((folder / "verdict.json").read_text(encoding="utf-8"))
-            run["verdict"], run["results"] = verdict.get("verdict"), verdict.get("results") or []
+            if isinstance(verdict, dict):
+                results = verdict.get("results")
+                run["verdict"] = verdict.get("verdict")
+                run["results"] = [r for r in results if isinstance(r, dict)] if isinstance(results, list) else []
         except (OSError, ValueError):
             pass
         try:
-            run["simulated"] = bool(json.loads((folder / "meta.json").read_text(encoding="utf-8")).get("simulated"))
+            meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+            run["simulated"] = bool(meta.get("simulated")) if isinstance(meta, dict) else False
         except (OSError, ValueError):
             pass
     return jsonify(runs)

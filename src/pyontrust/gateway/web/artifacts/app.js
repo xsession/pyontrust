@@ -47,6 +47,7 @@
   }
 
   function renderEntries(entries) {
+    sparkAbort.abort(); sparkAbort = new AbortController(); sparks.disconnect();
     list.replaceChildren();
     if (!entries.length) { renderEmpty({ hasQuery: !!searchInput.value.trim() }); return; }
 
@@ -92,7 +93,7 @@
       spark.width = 320; spark.height = 44;
       spark.setAttribute('role', 'img');
       spark.setAttribute('aria-label', 'Current over the time of the run');
-      if (entry.has_trace) drawSpark(spark, entry.run_id);
+      if (entry.has_trace) { spark.dataset.runId = entry.run_id; sparks.observe(spark); }
 
       const badges = document.createElement('div');
       badges.className = 'badges';
@@ -186,9 +187,19 @@
     return `${+(v / scale).toPrecision(4)} ${prefix}${unit}`;
   }
 
-  async function drawSpark(canvas, runId) {
+  // Only the runs on screen ask for their trace, once; a list that is loaded anew drops the requests of the old one.
+  let sparkAbort = new AbortController();
+  const sparks = new IntersectionObserver((seen) => {
+    for (const item of seen) {
+      if (!item.isIntersecting) continue;
+      sparks.unobserve(item.target);
+      drawSpark(item.target, item.target.dataset.runId, sparkAbort.signal);
+    }
+  }, { rootMargin: '200px' });
+
+  async function drawSpark(canvas, runId, signal) {
     try {
-      const res = await fetch(`/artifacts/api/${encodeURIComponent(runId)}/trace?points=320`);
+      const res = await fetch(`/artifacts/api/${encodeURIComponent(runId)}/trace?points=320`, { signal });
       if (!res.ok) return;
       const { t_s: t, current_a: y } = await res.json();
       if (!y || y.length < 2) return;

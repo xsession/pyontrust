@@ -200,7 +200,8 @@
       name: 'new_profile', description: 'What this test finds out',
       instruments: {power_meter: {type: 'simulated', params: {}}},
       recorders: [],
-      limits: state.files.limits[0] ? `../limits/${state.files.limits[0].name}` : undefined,
+      // its own limit, for its own step: a limits file of another profile names other steps
+      limits: {steps: {step_1: {limits: [{metric: 'avg_current_a', op: '<=', value: 0.00001, description: 'Mean current at most 10 µA'}]}}},
       steps: [{name: 'step_1', duration_s: 5.0, description: 'What the board does in this step', actions: [{type: 'mark', label: 'test_start'}]}],
     }),
     benches: () => ({
@@ -225,39 +226,61 @@
   }
   const unitOf = metric => /_a$/.test(metric) ? 'A' : /_v$/.test(metric) ? 'V' : /_w$/.test(metric) ? 'W' : /_j$/.test(metric) ? 'J' : /_s$/.test(metric) ? 's' : '';
 
-  /** What the file says, and what is wrong with it though it is valid JSON. */
+  /** The limits of one step (or of the whole run) as lines, in both forms the loader takes:
+   *  {"limits": [{metric, op, value}]} and {metric: {min, max, warn_min, warn_max}}. */
+  function limitLines(where, spec) {
+    const lines = [];
+    const name = metric => String(metric || '?').replace(/_(a|v|w|j|s)$/, '').replace(/_/g, ' ');
+    if (spec && typeof spec === 'object' && Array.isArray(spec.limits)) spec = spec.limits;
+    if (Array.isArray(spec)) {
+      spec.forEach(limit => { if (limit && typeof limit === 'object') lines.push(`${where}: ${name(limit.metric)} ${limit.op || '?'} ${si(limit.value, unitOf(String(limit.metric || '')))}`); });
+    } else if (spec && typeof spec === 'object') {
+      Object.entries(spec).forEach(([metric, bound]) => {
+        if (!bound || typeof bound !== 'object') return;
+        const parts = [['min', '≥'], ['max', '≤'], ['warn_min', 'warns under'], ['warn_max', 'warns over']]
+          .filter(([key]) => bound[key] !== undefined && bound[key] !== null).map(([key, sign]) => `${sign} ${si(bound[key], unitOf(metric))}`);
+        if (parts.length) lines.push(`${where}: ${name(metric)} ${parts.join(', ')}`);
+      });
+    }
+    return lines;
+  }
+
+  /** What the file says, and what is wrong with it though it is valid JSON. Any shape may come: a field of another
+   *  kind than expected is passed over, never an error (the editor must open every file, to repair it). */
   function describe(category, data) {
     const facts = [], problems = [];
+    const object = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+    const list = value => (Array.isArray(value) ? value.filter(item => item && typeof item === 'object') : []);
     const knownType = type => { if (instrumentTypes && type && !instrumentTypes.includes(type)) problems.push(`No driver named "${type}" is installed (there are: ${instrumentTypes.join(', ')})`); };
     if (category === 'profiles') {
-      const steps = Array.isArray(data.steps) ? data.steps : (data.actions || []).filter(action => action && action.type === 'run');
+      const steps = Array.isArray(data.steps) ? list(data.steps) : list(data.actions).filter(action => action.type === 'run');
       const seconds = steps.reduce((sum, step) => sum + (Number(step.duration_s) || 0), 0);
       facts.push(['Steps', steps.length ? steps.map(step => `${step.name || '?'} ${+(Number(step.duration_s) || 0).toFixed(2)} s`).join(' → ') + `  (${+seconds.toFixed(2)} s in all)` : 'none']);
-      const instruments = Object.entries(data.instruments || {});
-      facts.push(['Measures with', instruments.length ? instruments.map(([role, instrument]) => `${role}: ${instrument.type}`).join(', ') : 'the instruments of the bench']);
+      const instruments = Object.entries(object(data.instruments)).filter(([, instrument]) => instrument && typeof instrument === 'object');
+      facts.push(['Measures with', instruments.length ? instruments.map(([role, instrument]) => `${role}: ${instrument.type || '?'}`).join(', ') : 'the instruments of the bench']);
       instruments.forEach(([, instrument]) => knownType(instrument.type));
       if (!steps.length) problems.push('No step of type "run": the test would measure nothing');
       steps.forEach(step => { if (!(Number(step.duration_s) > 0)) problems.push(`Step ${step.name || '?'} has no duration_s above 0`); });
       const names = steps.map(step => step.name);
-      names.filter((name, i) => names.indexOf(name) !== i).forEach(name => problems.push(`Two steps are named ${name}: limits could not tell them apart`));
-      if (data.limits) {
-        const file = String(data.limits).split('/').pop();
+      [...new Set(names.filter((name, i) => names.indexOf(name) !== i))].forEach(name => problems.push(`Two steps are named ${name}: limits could not tell them apart`));
+      if (typeof data.limits === 'string' && data.limits) {
+        const file = data.limits.split('/').pop();
         facts.push(['Limits', file]);
         if (state.files.limits.length && !state.files.limits.some(known => known.name === file)) problems.push(`The limits file ${file} is not among the limits`);
+      } else if (data.limits && typeof data.limits === 'object') {
+        const inline = [...Object.entries(object(data.limits.steps)).flatMap(([step, spec]) => limitLines(step, spec)), ...limitLines('whole run', data.limits.overall)];
+        facts.push(['Limits', inline.length ? inline.join(' · ') : 'written here, but they name nothing to check']);
       } else facts.push(['Limits', 'none: a run gets no PASS or FAIL']);
     } else if (category === 'benches') {
-      const instruments = Array.isArray(data.instruments) ? data.instruments : [];
-      facts.push(['Instruments', instruments.length ? instruments.map(instrument => `${instrument.type}${instrument.enabled === false ? ' (off)' : ''}`).join(', ') : 'none']);
+      const instruments = list(data.instruments);
+      facts.push(['Instruments', instruments.length ? instruments.map(instrument => `${instrument.type || '?'}${instrument.enabled === false ? ' (off)' : ''}`).join(', ') : 'none']);
       instruments.forEach(instrument => knownType(instrument.type));
       if (!instruments.length) problems.push('No instrument: Connect all would open nothing');
     } else {
-      const rows = [];
-      Object.entries(data.steps || {}).forEach(([step, spec]) => (spec.limits || []).forEach(limit => rows.push(`${step}: ${String(limit.metric || '?').replace(/_(a|v|w|j|s)$/, '').replace(/_/g, ' ')} ${limit.op || '?'} ${si(limit.value, unitOf(limit.metric || ''))}`)));
-      (data.limits || []).forEach(limit => rows.push(`whole run: ${limit.metric} ${limit.op} ${si(limit.value, unitOf(limit.metric || ''))}`));
+      const rows = [...Object.entries(object(data.steps)).flatMap(([step, spec]) => limitLines(step, spec)), ...limitLines('whole run', data.overall)];
       facts.push(['Passes when', rows.length ? rows.join(' · ') : 'nothing is checked']);
-      if (!rows.length) problems.push('No limit: every run would pass');
-      const users = state.files.profiles.map(file => file.name);
-      if (users.length) facts.push(['Step names must match', 'those of the profile that names this file under "limits"']);
+      if (!rows.length) problems.push('No limit is named under "steps" or "overall": the bench refuses such a file');
+      if (Object.keys(object(data.steps)).length) facts.push(['Step names must match', 'those of the profile that names this file under "limits"']);
     }
     return {facts, problems};
   }
@@ -273,9 +296,14 @@
       let where = '';
       if (at) { const before = editor.value.slice(0, Number(at[1])).split('\n'); where = ` Line ${before.length}, column ${before[before.length - 1].length + 1}.`; }
       target.innerHTML = `<p class="summary-problem">${escapeText(error.message)}${where}</p>`;
+      const stuck = document.getElementById('run-button');
+      stuck.disabled = true;
+      stuck.title = 'The JSON is not valid: it cannot be run';
       return;
     }
-    const {facts, problems} = describe(state.category, data);
+    let facts = [], problems = [];
+    try { ({facts, problems} = describe(state.category, data)); }
+    catch (error) { problems = [`This file has a shape the summary does not read (${error.message}); the JSON below is what counts.`]; }
     target.innerHTML = (data.description ? `<p class="summary-lead">${escapeText(data.description)}</p>` : '')
       + `<dl>${facts.map(([key, value]) => `<dt>${escapeText(key)}</dt><dd>${escapeText(value)}</dd>`).join('')}</dl>`
       + problems.map(problem => `<p class="summary-problem">⚠ ${escapeText(problem)}</p>`).join('');
@@ -302,7 +330,8 @@
   }
 
   function runProfile() {
-    if (state.category !== 'profiles' || !state.selected || state.dirty) return;
+    if (state.category !== 'profiles' || !state.selected) return;
+    if (state.dirty) { setMessage('Save first: the dashboard runs the saved file.', 'error'); return; }
     localStorage.setItem('pyontrust.hil.profile', `data/profiles/${state.selected}`);
     location.href = '/hil/';                                     // in the shell this is the tool's frame; its list follows
   }

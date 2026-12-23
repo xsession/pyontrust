@@ -244,13 +244,22 @@ function triggerWindow(channels, recordS) {
   const mode = $("trig-mode").value, level = parseFloat($("trig-level").value) || 0;
   const n = channels[0] ? channels[0].data.length : 0;
   if (mode === "none" || n < 20) return { from: 0, count: n, note: "" };
+  // With a trigger chosen the picture is always half the record, found or not: the time per division must not jump
+  // between captures when the signal is at the edge of triggering.
+  const count = Math.floor(n / 2), pre = Math.floor(count / 10);
   const source = channels.find(ch => ch.channel === Number(mode.slice(-1)));
-  if (!source) return { from: 0, count: n, note: "trigger channel is off" };
-  const rising = mode.startsWith("rise"), d = source.data, count = Math.floor(n / 2), pre = Math.floor(count / 10);
-  for (let i = Math.max(1, pre); i < n - (count - pre); i++) {
-    if (rising ? (d[i - 1] < level && d[i] >= level) : (d[i - 1] > level && d[i] <= level)) return { from: i - pre, count, note: "triggered", at: i };
+  if (!source) return { from: 0, count, note: "trigger channel is off: free run" };
+  const rising = mode.startsWith("rise"), d = source.data;
+  // A long capture comes as the lowest and the highest value of each stretch (min, max, min, max, …). An edge is
+  // then looked for between stretches: rising where the one before lies wholly below the level and this one
+  // reaches it. Comparing neighbouring values would take the min-to-max step inside one stretch for an edge.
+  const step = source.minmax ? 2 : 1;
+  const low = i => d[i], high = i => d[i + step - 1];
+  for (let i = Math.max(step, pre - (pre % step)); i < n - (count - pre); i += step) {
+    const edge = rising ? (high(i - step) < level && high(i) >= level) : (low(i - step) > level && low(i) <= level);
+    if (edge) return { from: i - (pre - (pre % step)), count, note: "triggered", at: i };
   }
-  return { from: 0, count: n, note: `no ${rising ? "rising" : "falling"} edge through ${fmtV(level)}: free run` };
+  return { from: 0, count, note: `no ${rising ? "rising" : "falling"} edge through ${fmtV(level)}: free run` };
 }
 
 function drawScope(channels, recordS, pointer) {
@@ -265,6 +274,7 @@ function drawScope(channels, recordS, pointer) {
   }
   const win = triggerWindow(live, recordS), n = live[0].data.length, dt = recordS / Math.max(1, n - 1);
   const shown = live.map(ch => ({ channel: ch.channel, data: ch.data.slice(win.from, win.from + win.count) }));
+  win.count = shown[0].data.length;
   // one vertical scale for the channels, as on a scope
   let lo = Infinity, hi = -Infinity;
   for (const ch of shown) for (const part of chunked(ch.data, 512)) { lo = Math.min(lo, ...part); hi = Math.max(hi, ...part); }
@@ -376,7 +386,7 @@ async function doCapture() {
 let contTimer = null;
 function startContinuous() {
   stopContinuous(); doCapture();
-  contTimer = setInterval(() => { if (!busy && !document.hidden) doCapture(); }, 900);
+  contTimer = setInterval(() => { if (!busy && !document.hidden && window.innerWidth > 0) doCapture(); }, 900);
   $("stop-btn").disabled = false; $("run-btn").disabled = true;
 }
 function stopContinuous() {

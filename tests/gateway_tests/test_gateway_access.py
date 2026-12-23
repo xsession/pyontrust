@@ -141,3 +141,76 @@ def test_an_uploaded_spectrum_is_compared_with_the_lamp_that_was_asked_for(tmp_p
     strongest = max(answer["peaks"], key=lambda peak: peak["intensity"])
     assert answer["stats"]["strongest_nm"] == strongest["nm"]
     assert abs(strongest["nm"] - 589.3) < 1.5 and abs(strongest["delta_nm"]) < 1.5      # sodium's D lines, not mercury's
+
+
+def test_a_stopped_run_does_not_leave_its_step_going(tmp_path, monkeypatch):
+    """Stopped by the user: the step that ran is told as stopped, so the dashboard's step bar does not show it active
+    for ever."""
+    import pathlib
+    import time
+
+    monkeypatch.chdir(pathlib.Path(__file__).resolve().parents[2])
+    client = gateway.create_app(artifacts_root=str(tmp_path)).test_client()
+    profile = tmp_path / "long.json"
+    profile.write_text('{"name": "long", "instruments": {"power_meter": {"type": "simulated", "params": {}}}, '
+                       '"actions": [{"type": "run", "name": "wait", "duration_s": 20}]}', encoding="utf-8")
+    assert client.post("/hil/api/start", json={"profile": str(profile)}).status_code == 200
+    for _ in range(100):                                                     # until the step has begun
+        if client.get("/hil/api/status").get_json()["steps"]:
+            break
+        time.sleep(0.05)
+    client.post("/hil/api/stop")
+    for _ in range(200):
+        status = client.get("/hil/api/status").get_json()
+        if status["state"] not in ("running", "stopping"):
+            break
+        time.sleep(0.05)
+    assert status["state"] == "stopped" and status["current_step"] is None
+    assert status["steps"][0] == {"name": "wait", "status": "stopped"}
+    assert "step stopped" in [event["label"] for event in client.get("/hil/api/events/marker").get_json()]
+
+
+def test_a_fault_of_our_own_is_not_called_a_missing_package(tmp_path):
+    app = gateway.create_app(artifacts_root=str(tmp_path))
+
+    @app.route("/own-fault")
+    def own_fault():
+        raise ImportError("cannot import name 'x' from 'pyontrust.core'", name="pyontrust.core")
+
+    @app.route("/quotes-pip")
+    def quotes_pip():
+        raise ValueError("the note said: pip install something")
+
+    client = app.test_client()
+    for path in ("/own-fault", "/quotes-pip"):
+        answer = client.get(path)
+        assert answer.status_code == 500 and answer.get_json() == {"error": "Internal server error"}, path
+
+
+def test_a_trace_is_thinned_whatever_is_in_the_file(tmp_path):
+    client = gateway.create_app(artifacts_root=str(tmp_path)).test_client()
+    run = tmp_path / "demo_20260101T000000Z"
+    run.mkdir()
+    (run / "meta.json").write_text('{"test": {"name": "demo"}}', encoding="utf-8")
+    (run / "verdict.json").write_text('{"verdict": "FAIL", "results": ["not a dict", {"step": "a", "metric": "m", "verdict": "FAIL"}]}',
+                                      encoding="utf-8")
+    lines = ["t_s,current_a,voltage_v"] + [f"{i / 1000},{1e-6 if i != 5000 else 1.0},3.0" for i in range(10000)]
+    lines[100] = "broken line"
+    lines[200] = "0.2,nan,3.0"
+    (run / "power_trace.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    listed = client.get("/artifacts/api/list").get_json()
+    assert listed[0]["failed"] == ["a: m"]                                   # the entry that is no result is passed over
+    answer = client.get(f"/artifacts/api/{listed[0]['run_id']}/trace?points=100").get_json()
+    assert 50 <= len(answer["current_a"]) <= 100 and max(answer["current_a"]) == 1.0      # the one peak is kept
+    assert answer["t_s"] == sorted(answer["t_s"])
+    (run / "power_trace.csv").write_text("t_s,current_a\n", encoding="utf-8")
+    assert client.get(f"/artifacts/api/{listed[0]['run_id']}/trace").get_json()["current_a"] == []
+    assert client.get("/artifacts/api/no-such-run/trace").status_code == 404
+
+
+def test_what_the_user_got_wrong_in_spectroscopy_is_said(tmp_path):
+    client = gateway.create_app(artifacts_root=str(tmp_path)).test_client()
+    assert client.post("/spec/api/run", json={"nm_min": 500, "nm_max": 500}).status_code == 400
+    assert client.post("/spec/api/run", json={"n_bins": None}).status_code == 400
+    answer = client.post("/spec/api/run", json={"mode": "upload", "image_b64": "not a picture"})
+    assert answer.status_code in (400, 503) and answer.get_json()["error"]   # 503 only where OpenCV is not installed

@@ -229,54 +229,65 @@ class PowerTestRunner:
         last = 0.0
         self._tell("run", test=test.name, steps=[step.name for step in test.steps])
 
-        for step in test.steps:
-            self._check_stop()
-            ctx.mark("step_start", step=step.name)
-            error: list[BaseException] = []
+        told: set[str] = set()                               # the steps whose end has been told
+        step_name = ""
+        try:
+            for step in test.steps:
+                self._check_stop()
+                ctx.mark("step_start", step=step.name)
+                step_name = step.name
+                error: list[BaseException] = []
 
-            def _action_wrapper(step: Any = step, error: list[BaseException] = error) -> None:
+                def _action_wrapper(step: Any = step, error: list[BaseException] = error) -> None:
+                    try:
+                        step.action(ctx)
+                    except BaseException as exc:  # noqa: BLE001
+                        error.append(exc)
+
+                # A daemon: an action that hangs must not keep the program from ending.
+                thread = threading.Thread(target=_action_wrapper, name=f"step:{step.name}", daemon=True)
+                begin = max(ctx.now_s(), last)
+                self._tell("step", step=step.name, state="active", t_s=begin)
+                thread.start()
+                samples: list[PowerSample] = []
+                capture = iter(meter.capture(duration_s=step.duration_s))
                 try:
-                    step.action(ctx)
-                except BaseException as exc:  # noqa: BLE001
-                    error.append(exc)
+                    for sample in capture:
+                        samples.append(sample)
+                        self._tell("power", t_s=begin + sample.t_s - samples[0].t_s, current_a=sample.current_a,
+                                   voltage_v=sample.voltage_v)
+                        if error or (self._stop is not None and self._stop.is_set()):
+                            break
+                finally:
+                    if hasattr(capture, "close"):
+                        capture.close()
+                until = time.monotonic() + step.duration_s + ACTION_GRACE_S
+                while thread.is_alive() and time.monotonic() < until and not (self._stop is not None and self._stop.is_set()):
+                    thread.join(timeout=0.1)
 
-            # A daemon: an action that hangs must not keep the program from ending.
-            thread = threading.Thread(target=_action_wrapper, name=f"step:{step.name}", daemon=True)
-            begin = max(ctx.now_s(), last)
-            self._tell("step", step=step.name, state="active", t_s=begin)
-            thread.start()
-            samples: list[PowerSample] = []
-            capture = iter(meter.capture(duration_s=step.duration_s))
-            try:
-                for sample in capture:
-                    samples.append(sample)
-                    self._tell("power", t_s=begin + sample.t_s - samples[0].t_s, current_a=sample.current_a,
-                               voltage_v=sample.voltage_v)
-                    if error or (self._stop is not None and self._stop.is_set()):
-                        break
-            finally:
-                if hasattr(capture, "close"):
-                    capture.close()
-            until = time.monotonic() + step.duration_s + ACTION_GRACE_S
-            while thread.is_alive() and time.monotonic() < until and not (self._stop is not None and self._stop.is_set()):
-                thread.join(timeout=0.1)
-
-            if any(b.t_s < a.t_s for a, b in zip(samples, samples[1:])):
-                raise RuntimeError(f"Step {step.name!r}: the meter's time runs backwards")
-            # Meters count from their own zero: put the samples on the clock of the markers.
-            shift = begin - samples[0].t_s if samples else 0.0
-            samples = [PowerSample(s.t_s + shift, s.current_a, s.voltage_v) for s in samples]
-            last = samples[-1].t_s if samples else last
-            traces.append((step.name, PowerTrace(samples)))
-            self._traces = traces
-            if error:
-                self._tell("step", step=step.name, state="fail", t_s=last, error=str(error[0]))
-                raise error[0]
-            self._check_stop()
-            if thread.is_alive():
-                raise TimeoutError(f"Step {step.name!r}: its action did not end within {step.duration_s + ACTION_GRACE_S:.0f} s")
-            ctx.mark("step_end", step=step.name)
-            self._tell("step", step=step.name, state="done", t_s=last)
+                if any(b.t_s < a.t_s for a, b in zip(samples, samples[1:])):
+                    raise RuntimeError(f"Step {step.name!r}: the meter's time runs backwards")
+                # Meters count from their own zero: put the samples on the clock of the markers.
+                shift = begin - samples[0].t_s if samples else 0.0
+                samples = [PowerSample(s.t_s + shift, s.current_a, s.voltage_v) for s in samples]
+                last = samples[-1].t_s if samples else last
+                traces.append((step.name, PowerTrace(samples)))
+                self._traces = traces
+                if error:
+                    raise error[0]
+                self._check_stop()
+                if thread.is_alive():
+                    raise TimeoutError(f"Step {step.name!r}: its action did not end within {step.duration_s + ACTION_GRACE_S:.0f} s")
+                ctx.mark("step_end", step=step.name)
+                self._tell("step", step=step.name, state="done", t_s=last)
+                told.add(step.name)
+        except BaseException as broke:
+            # Stopped by the user, timed out, the meter failed, the action raised: whoever watches must not see the
+            # step as still going for ever.
+            if step_name and step_name not in told:
+                self._tell("step", step=step_name, state="stopped" if isinstance(broke, RunStopped) else "fail", t_s=last,
+                           error=str(broke))
+            raise
 
         return traces
 

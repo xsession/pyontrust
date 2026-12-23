@@ -262,6 +262,8 @@ def scope_capture() -> Response:
         ch_out.append({
             "channel": int(ch),
             "points": len(dec),
+            # more samples than points: each stretch is sent as its lowest and its highest value, in that order
+            "minmax": len(dec) < len(arr),
             "data": [round(v, 6) for v in dec],
             "stats": _channel_stats(arr, rate_hz),
         })

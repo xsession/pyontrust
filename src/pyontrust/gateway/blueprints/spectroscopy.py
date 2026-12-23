@@ -97,11 +97,17 @@ def run_spectrum() -> Response:
     body = _json_body()
     mode = str(body.get("mode", "simulated"))
 
-    nm_min = float(body.get("nm_min", 380.0))
-    nm_max = float(body.get("nm_max", 750.0))
-    n_bins = max(64, min(1024, int(body.get("n_bins", 256))))
-    kfilter = float(np.clip(float(body.get("kfilter", 0.5)), 0.05, 1.0))
-    average_n = max(1, min(32, int(body.get("average_n", 1))))
+    try:
+        nm_min = float(body.get("nm_min", 380.0))
+        nm_max = float(body.get("nm_max", 750.0))
+        n_bins = max(64, min(1024, int(body.get("n_bins", 256))))
+        kfilter = float(np.clip(float(body.get("kfilter", 0.5)), 0.05, 1.0))
+        average_n = max(1, min(32, int(body.get("average_n", 1))))
+        seed = int(body.get("seed", 7) or 0)
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "Every field needs a number: λ min, λ max, bins, smoothing, frames, seed"}), 400
+    if not (np.isfinite(nm_min) and np.isfinite(nm_max)) or nm_max <= nm_min:
+        return jsonify({"ok": False, "error": "λ max has to be larger than λ min"}), 400
 
     from pyontrust.mobile.spectroscopy import (
         SpectrometerPipeline, WavelengthCalibration, find_peaks, nearest_line,
@@ -114,12 +120,14 @@ def run_spectrum() -> Response:
         img_b64 = str(body.get("image_b64") or "")
         if not img_b64:
             return jsonify({"ok": False, "error": "upload mode requires image_b64"}), 400
-        image = _decode_image(img_b64)
+        try:
+            image = _decode_image(img_b64)
+        except (ValueError, TypeError) as error:               # not base64, or no picture that OpenCV reads
+            return jsonify({"ok": False, "error": f"This file cannot be read as a picture (PNG or JPEG): {error}"}), 400
     else:
         lamp = str(body.get("lamp", "mercury"))
         if lamp not in KNOWN_LINES_NM:
             return jsonify({"ok": False, "error": f"unknown lamp '{lamp}'"}), 400
-        seed = int(body.get("seed", 7))
         image = _synthetic_slit_image(KNOWN_LINES_NM[lamp], width=512, height=64, seed=seed)
 
     # Linear calibration: sensor bin i <-> nm over [nm_min, nm_max] (width-1 bins).
