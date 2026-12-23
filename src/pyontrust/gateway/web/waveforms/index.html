@@ -78,6 +78,13 @@ table.peaks td.f { color: var(--teal); }
   .form-row { gap: 6px 8px; margin-bottom: 6px; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } .form-group { min-width: 0; } .form-group input, .form-group select { min-width: 0; width: 100%; padding: 4px 8px; }
   .btn-bar { flex-wrap: wrap; margin-top: 6px; } #spectrum-card > .btn-bar { margin-bottom: 0 !important; }
 }
+.badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.badge-btn { padding: 2px 9px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg3); color: var(--fg); font: 11px monospace; cursor: pointer; white-space: nowrap; }
+.badge-btn:hover { border-color: var(--accent); } .badge-btn.off { color: var(--fg-dim); text-decoration: line-through; }
+.badge-btn.ch0 { box-shadow: inset 3px 0 #a6e3a1; } .badge-btn.ch1 { box-shadow: inset 3px 0 #f9e2af; } .badge-btn.trig { box-shadow: inset 3px 0 var(--peach, #fab387); }
+canvas.scope.near-level { cursor: ns-resize; }
+.demo-note { padding: 4px 10px; border: 1px solid var(--yellow); border-radius: var(--radius); color: var(--yellow); background: color-mix(in srgb, var(--yellow) 12%, transparent); font-size: 12px; }
+.demo-note[hidden] { display: none; }
 </style>
   <link rel="stylesheet" href="/static/shell/host-theme.css">
   <script src="/static/shell/host-theme.js"></script>
@@ -92,6 +99,7 @@ table.peaks td.f { color: var(--teal); }
       <select id="device-select"></select>
     </div>
     <div class="sub" id="device-sub">Digilent WaveForms clone — oscilloscope, spectrum analyzer &amp; signal generator over libdwf</div>
+    <div class="demo-note" id="demo-note" hidden style="flex-basis:100%">Demo signal: no instrument is measured. CH1 is a 1 kHz sine with a little third harmonic, CH2 a 1 kHz square wave.</div>
   </header>
 
   <!-- ── Oscilloscope ─────────────────────────────────────────────── -->
@@ -131,6 +139,13 @@ table.peaks td.f { color: var(--teal); }
       <span style="font-size:11px;color:var(--fg-dim);margin-left:auto;" id="capture-time"></span>
     </div>
     <div class="plot-wrap" style="margin-top:12px;"><canvas class="scope" id="scope-canvas" width="1280" height="320" role="img" aria-label="Oscilloscope trace: voltage over time"></canvas></div>
+    <div class="badges" id="scope-badges" aria-label="What is set: click one to change it">
+      <button type="button" class="badge-btn ch0" data-field="ch0-range" title="Range of channel 1: click to change"></button>
+      <button type="button" class="badge-btn ch1" data-field="ch1-range" title="Range of channel 2: click to change"></button>
+      <button type="button" class="badge-btn" data-field="record-s" title="Time per division, from the record length: click to change"></button>
+      <button type="button" class="badge-btn" data-field="rate-hz" title="Sample rate: click to change"></button>
+      <button type="button" class="badge-btn trig" data-field="trig-mode" title="Trigger: click to change. With an edge chosen, drag the dashed line in the plot to set the level"></button>
+    </div>
     <p class="scope-read" id="scope-read">Move the pointer over the trace to read time and voltage.</p>
 
     <div class="stats-grid" id="measurements">
@@ -220,7 +235,7 @@ const PLOT = { left: 58, right: 10, top: 8, bottom: 20 };
 function setupCanvas(cv) {
   const dpr = window.devicePixelRatio || 1;
   const rect = cv.getBoundingClientRect();
-  const w = Math.max(rect.width, 640), h = 320;
+  const w = Math.max(rect.width, 320), h = Math.max(rect.height, 160);
   cv.width = w * dpr; cv.height = h * dpr;
   const ctx = cv.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -297,17 +312,23 @@ function drawScope(channels, recordS, pointer) {
   const px = i => left + (i / (win.count - 1)) * (w - left - right);
   const py = v => top + (1 - (v - lo) / (hi - lo)) * (h - top - bottom);
   if (lo < 0 && hi > 0) { ctx.strokeStyle = css("fg-dim", "#6c7086"); ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(left, py(0)); ctx.lineTo(w - right, py(0)); ctx.stroke(); ctx.setLineDash([]); }
-  if (win.at !== undefined) {                                  // the trigger: its level and its moment
+  let levelY = null;
+  if ($("trig-mode").value !== "none") {                       // the trigger: its level, and its moment when it was found
     const level = parseFloat($("trig-level").value) || 0;
+    levelY = Math.min(h - bottom, Math.max(top, py(level)));   // a level outside the picture stays reachable at its edge
     ctx.strokeStyle = css("peach", "#fab387"); ctx.setLineDash([5, 3]); ctx.beginPath();
-    ctx.moveTo(left, py(level)); ctx.lineTo(w - right, py(level)); ctx.moveTo(px(win.at - win.from), top); ctx.lineTo(px(win.at - win.from), h - bottom); ctx.stroke(); ctx.setLineDash([]);
+    ctx.moveTo(left, levelY); ctx.lineTo(w - right, levelY);
+    if (win.at !== undefined) { ctx.moveTo(px(win.at - win.from), top); ctx.lineTo(px(win.at - win.from), h - bottom); }
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = css("peach", "#fab387"); ctx.font = "10px monospace"; ctx.fillText("T " + fmtV(level), left + 4, levelY - 3);
   }
   for (const ch of shown) {
     ctx.strokeStyle = CH_COLORS[ch.channel % 2]; ctx.lineWidth = 1.4; ctx.lineJoin = "round"; ctx.beginPath();
     ch.data.forEach((v, i) => { i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v)); });
     ctx.stroke();
   }
-  SHOWN = { channels: shown, t0, span, dt, note: win.note };
+  SHOWN = { channels: shown, t0, span, dt, note: win.note, lo, hi, levelY, plotTop: top, plotHeight: h - top - bottom };
+  showBadges();
   let read = `${fmtT(span / 10)}/div · ${fmtV((hi - lo) / 8)}/div${win.note ? " · " + win.note : ""}`;
   if (pointer !== undefined && pointer >= left && pointer <= w - right) {
     const i = Math.round(((pointer - left) / (w - left - right)) * (win.count - 1));
@@ -317,6 +338,78 @@ function drawScope(channels, recordS, pointer) {
   }
   $("scope-read").textContent = read;
   $("csv-btn").disabled = false;
+}
+
+// What is set, written at the plot. A click on one goes to its field.
+function showBadges() {
+  const range = id => { const v = parseFloat($(id).value); return isNaN(v) ? "auto" : fmtV(v); };
+  const set = (field, text, off) => { const b = document.querySelector(`#scope-badges [data-field="${field}"]`); if (b) { b.textContent = text; b.classList.toggle("off", !!off); } };
+  set("ch0-range", "CH1 " + range("ch0-range"), !$("ch0-on").checked);
+  set("ch1-range", "CH2 " + range("ch1-range"), !$("ch1-on").checked);
+  set("record-s", SHOWN ? fmtT(SHOWN.span / 10) + "/div" : fmtT((parseFloat($("record-s").value) || 0.04) / 10) + "/div");
+  set("rate-hz", $("rate-hz").selectedOptions[0] ? $("rate-hz").selectedOptions[0].textContent : $("rate-hz").value);
+  const mode = $("trig-mode");
+  set("trig-mode", mode.value === "none" ? "Trigger: free run" : `Trigger: ${mode.selectedOptions[0].textContent} at ${fmtV(parseFloat($("trig-level").value) || 0)}`);
+}
+document.querySelectorAll("#scope-badges .badge-btn").forEach(b => b.addEventListener("click", () => { const field = $(b.dataset.field); field.focus(); if (field.select) field.select(); }));
+for (const id of ["ch0-range", "ch1-range", "record-s", "rate-hz", "trig-mode", "trig-level", "ch0-on", "ch1-on"]) $(id).addEventListener("input", showBadges);
+
+// The trigger level is set where it is seen: drag the dashed line.
+let levelDrag = false;
+const nearLevel = event => SHOWN && SHOWN.levelY !== null && Math.abs(event.clientY - event.currentTarget.getBoundingClientRect().top - SHOWN.levelY) <= 6;
+$("scope-canvas").addEventListener("pointerdown", event => {
+  if (!nearLevel(event)) return;
+  levelDrag = true; event.currentTarget.setPointerCapture(event.pointerId); event.preventDefault();
+});
+$("scope-canvas").addEventListener("pointermove", event => {
+  const cv = event.currentTarget;
+  if (!levelDrag) { cv.classList.toggle("near-level", !!nearLevel(event)); return; }
+  const y = event.clientY - cv.getBoundingClientRect().top;
+  const f = Math.min(1, Math.max(0, 1 - (y - SHOWN.plotTop) / SHOWN.plotHeight));
+  const step = Math.pow(10, Math.floor(Math.log10(Math.max(1e-6, (SHOWN.hi - SHOWN.lo) / 200))));     // a round number, fine enough for the picture
+  $("trig-level").value = String(+(Math.round((SHOWN.lo + f * (SHOWN.hi - SHOWN.lo)) / step) * step).toPrecision(6));
+  redraw();
+});
+for (const kind of ["pointerup", "pointercancel"]) $("scope-canvas").addEventListener(kind, () => { levelDrag = false; });
+
+// Space runs and stops, as on the scope programs it is known from.
+document.addEventListener("keydown", event => {
+  if (event.code !== "Space" || event.ctrlKey || event.altKey || event.metaKey || event.target.closest("input, select, textarea, button")) return;
+  event.preventDefault();
+  if (contTimer) stopContinuous(); else startContinuous();
+});
+
+// A signal without an instrument, so the page can be tried and learnt. Chosen as a device; never measured.
+const DEMO = -2;
+function demoCapture(chs, rate, recordS) {
+  const n = Math.max(64, Math.min(20000, Math.round(rate * recordS))), dt = recordS / n, phase = Math.random() * 6.283;
+  const wave = { 0: t => Math.sin(6.283 * 1000 * t + phase) + 0.08 * Math.sin(6.283 * 3000 * t + 3 * phase) + 0.01 * (Math.random() - 0.5),
+                 1: t => (Math.sin(6.283 * 1000 * t + phase) >= 0 ? 3.3 : 0) + 0.02 * (Math.random() - 0.5) };
+  const channels = chs.map(ch => {
+    const data = Array.from({ length: n }, (_, i) => wave[ch](i * dt));
+    const mean = data.reduce((a, v) => a + v, 0) / n, lo = Math.min(...data), hi = Math.max(...data);
+    return { channel: ch, data, stats: { vpp_v: hi - lo, mean_v: mean, rms_v: Math.sqrt(data.reduce((a, v) => a + v * v, 0) / n), freq_hz: 1000 } };
+  });
+  return { channels, capture: { rate_hz: n / recordS, record_s: recordS, samples_total: n, elapsed_ms: 0 } };
+}
+function demoSpectrum(ch, rate, recordS) {
+  const size = 2048, data = demoCapture([ch], rate, size / rate).channels[0].data, mean = data.reduce((a, v) => a + v, 0) / size;
+  const re = new Float64Array(size), im = new Float64Array(size);
+  for (let i = 0; i < size; i++) re[i] = (data[i] - mean) * (0.5 - 0.5 * Math.cos(6.283185 * i / (size - 1)));
+  for (let i = 1, j = 0; i < size; i++) { let bit = size >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { const t = re[i]; re[i] = re[j]; re[j] = t; } }
+  for (let len = 2; len <= size; len <<= 1) {
+    const angle = -6.283185307 / len;
+    for (let i = 0; i < size; i += len) for (let k = 0; k < len / 2; k++) {
+      const c = Math.cos(angle * k), q = Math.sin(angle * k), a = i + k, b = a + len / 2;
+      const xr = re[b] * c - im[b] * q, xi = re[b] * q + im[b] * c;
+      re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+    }
+  }
+  const freqs = [], magnitudes = [];
+  for (let i = 1; i < size / 2; i++) { freqs.push(i * rate / size); magnitudes.push(4 * Math.hypot(re[i], im[i]) / size); }
+  const peaks = magnitudes.map((m, i) => ({ m, i })).filter(({ m, i }) => i > 0 && i < magnitudes.length - 1 && m > magnitudes[i - 1] && m >= magnitudes[i + 1] && m > 0.005)
+    .sort((a, b) => b.m - a.m).slice(0, 5).map(({ m, i }) => ({ freq_hz: freqs[i], amp_v: m }));
+  return { freqs, magnitudes, peaks, n_samples: size };
 }
 
 let LAST = null;           // the capture as it came, for redrawing (pointer, trigger setting)
@@ -374,7 +467,7 @@ async function doCapture() {
     const v = parseFloat($(id).value); if (!isNaN(v)) rangeV[ch] = v;
   }
   try {
-    const data = await api("/api/scope/capture", {
+    const data = deviceIndex() === DEMO ? demoCapture(chs, parseFloat($("rate-hz").value), parseFloat($("record-s").value) || 0.04) : await api("/api/scope/capture", {
       device_index: deviceIndex(), channels: chs,
       rate_hz: parseFloat($("rate-hz").value), record_s: parseFloat($("record-s").value) || 0.04,
       range_v: rangeV, trigger_source: "none", trigger_level_v: 0,
@@ -412,7 +505,7 @@ async function doSpectrum() {
   setPill("running", "spectrum…"); msg("");
   const ch = parseInt(document.querySelector('input[name="spec-ch"]:checked').value, 10);
   try {
-    const data = await api("/api/scope/spectrum", {
+    const data = deviceIndex() === DEMO ? demoSpectrum(ch, parseFloat($("rate-hz").value), parseFloat($("record-s").value) || 0.04) : await api("/api/scope/spectrum", {
       device_index: deviceIndex(), channel: ch,
       rate_hz: parseFloat($("rate-hz").value), record_s: parseFloat($("record-s").value) || 0.04,
     });
@@ -459,10 +552,18 @@ async function init() {
     DEVICES = data.devices || [];
     const sel = $("device-select");
     sel.innerHTML = "";
+    const demo = () => { const o = document.createElement("option"); o.value = String(DEMO); o.textContent = "Demo signal (no instrument)"; return o; };
+    const chosen = () => {
+      const isDemo = deviceIndex() === DEMO;
+      $("demo-note").hidden = !isDemo;
+      if (isDemo) { $("device-sub").textContent = "Demo signal: nothing is measured"; gateGenerator(null); $("gen-disabled").textContent = "The demo signal has no output to drive."; }
+      showBadges();
+    };
+    sel.addEventListener("change", chosen);
     if (!DEVICES.length) {
-      sel.innerHTML = "<option value='-1'>no DWF devices found</option>";
-      setPill("error", "no device"); msg("No Digilent WaveForms device detected. Connect an Analog Discovery 2/3 over USB and reload.", true);
-      gateGenerator(null); return;
+      sel.append(demo()); chosen();
+      setPill("done", "demo"); msg("No Digilent WaveForms device was found, so the demo signal is chosen. Connect an Analog Discovery over USB and reload to measure for real. Press Single or Run.");
+      return;
     }
     DEVICES.forEach((d, i) => {
       const o = document.createElement("option");
@@ -470,6 +571,7 @@ async function init() {
       o.textContent = d.name + " · SN " + (d.serial || "?") + " (" + d.analog_in_channels + " in / " + d.analog_out_channels + " out)" + (d.is_opened ? " [open]" : "");
       sel.appendChild(o);
     });
+    sel.append(demo());
     const dev = DEVICES[0];
     $("device-sub").textContent = dev.name + " · serial " + dev.serial + " — oscilloscope, spectrum analyzer" + (dev.has_analog_out ? ", signal generator" : "") + " over libdwf";
     gateGenerator(dev);
@@ -500,6 +602,7 @@ $("gen-apply").addEventListener("click", async () => {
 });
 $("gen-stop").addEventListener("click", () => genCall("/stop", {}).then(ok => { if (ok) $("gen-state").textContent = "output stopped"; }));
 
+showBadges();
 init();
 </script>
 </body>

@@ -251,3 +251,15 @@ def test_pages_say_their_state_and_why_a_button_is_off() -> None:
     can = (WEB_ROOT / "can" / "index.html").read_text(encoding="utf-8")
     assert 'id="btn-view-pause"' in can and 'id="btn-copy-rows"' in can and "if (!viewPaused)" in can
 
+
+def test_scope_and_sdr_are_set_where_they_are_seen() -> None:
+    """Badges at the plot, a trigger level that is dragged, a demo signal without an instrument; a frequency typed with its unit."""
+    scope = (WEB_ROOT / "waveforms" / "index.html").read_text(encoding="utf-8")
+    for needed in ('id="scope-badges"', "function demoCapture(", "Demo signal (no instrument)", "near-level", 'event.code !== "Space"'):
+        assert needed in scope, needed
+    start = scope[scope.index("async function init() {"):scope.index('$("run-btn").addEventListener')]
+    assert "demoCapture(" not in start and "doCapture(" not in start, "not even the demo signal is captured before a click"
+    sdr = (WEB_ROOT / "sdr" / "index.html").read_text(encoding="utf-8")
+    for needed in ("function parseFrequency(", "433.92M, 2.4G, 868000k", "freq_mhz: frequencyMHz()", "'wheel'"):
+        assert needed in sdr, needed
+

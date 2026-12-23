@@ -104,6 +104,7 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
   .sweep .field { margin-bottom: 4px; } .sweep .field label { white-space: nowrap; }
 }
 @media (max-width: 899px) { .layout { display: flex; flex-direction: column; } main { order: -1; } .layout > * { width: 100%; } .sweep { grid-template-columns: minmax(0, 1fr); } #spec { height: 240px; } #fall { height: 140px; } }
+.freq-read { margin: -2px 0 6px 112px; font: 11px monospace; color: var(--fg-dim); } .freq-read.bad { color: var(--red); }
 </style>
   <link rel="stylesheet" href="/static/shell/host-theme.css">
   <script src="/static/shell/host-theme.js"></script>
@@ -124,7 +125,9 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
         <h3>Receiver</h3>
         <div class="field inline"><label for="source">Source</label>
           <select id="source"><option value="hackrf">HackRF One</option><option value="simulated">Simulated band (no radio)</option></select></div>
-        <div class="field inline"><label for="freq">Centre, MHz</label><input id="freq" type="number" min="1" max="6000" step="0.1" value="100"></div>
+        <div class="field inline"><label for="freq">Centre</label><input id="freq" type="text" inputmode="decimal" value="100" spellcheck="false" autocomplete="off"
+          title="In MHz, or with a unit: 433.92M, 2.4G, 868000k. Arrow up and down step by 0.1 MHz, with Shift by 1 MHz. The wheel over the spectrum tunes too"></div>
+        <div class="freq-read" id="freq-read" role="status"></div>
         <div class="two">
           <div class="field"><label for="rate">Sample rate, MS/s</label>
             <select id="rate"><option>2</option><option>4</option><option>8</option><option>10</option><option>12.5</option><option>16</option><option>20</option></select></div>
@@ -233,7 +236,7 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
   let running = false, last = null, timer = null, busy = false, lastFrame = -1;
 
   const settings = () => ({
-    source: $('source').value, freq_mhz: +$('freq').value, sample_rate_msps: +$('rate').value,
+    source: $('source').value, freq_mhz: frequencyMHz(), sample_rate_msps: +$('rate').value,
     lna_gain_db: +$('lna').value, vga_gain_db: +$('vga').value, amp_enable: $('amp').checked,
     fft_size: +$('fft').value, average: +$('avg').value,
   });
@@ -401,7 +404,7 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
       if (!before || before.freq_hz !== status.config.freq_hz || before.sample_rate_hz !== status.config.sample_rate_hz) clearWaterfall();
       setState(status); say('msg', ''); startPolling();
     } catch (e) { say('msg', e.message, 'error'); }
-    $('start').disabled = false;
+    $('start').disabled = false; showFrequency();
   });
   $('stop').addEventListener('click', async () => {
     try { setState(await api('stop', {})); say('msg', ''); } catch (e) { say('msg', e.message, 'error'); }
@@ -412,6 +415,61 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
     $(id).addEventListener('input', () => { $(id + '-out').textContent = (+$(id).value).toFixed(digits) + unit; });
   }
   $('offset').addEventListener('input', redraw);
+
+  // ── the frequency, typed as it is said ────────────────────
+  /** MHz from what was typed: a bare number is MHz; k, M and G (with or without Hz) are units. NaN when it is none. */
+  function parseFrequency(text) {
+    const match = String(text).trim().replace(",", ".").match(/^([0-9]*\.?[0-9]+)\s*([kmg]?)(hz)?$/i);
+    if (!match) return NaN;
+    const unit = match[2].toLowerCase(), value = parseFloat(match[1]);
+    return unit === "k" ? value / 1e3 : unit === "g" ? value * 1e3 : unit === "" && match[3] ? value / 1e6 : value;
+  }
+  function frequencyMHz() {
+    const mhz = parseFrequency($('freq').value);
+    return Number.isFinite(mhz) ? mhz : NaN;
+  }
+  function showFrequency() {
+    const mhz = frequencyMHz(), read = $('freq-read');
+    const ok = Number.isFinite(mhz) && mhz >= 1 && mhz <= 6000;
+    read.classList.toggle('bad', !ok);
+    read.textContent = ok ? (mhz >= 1000 ? (mhz / 1000).toFixed(6) + ' GHz' : mhz.toFixed(6) + ' MHz')
+      : Number.isFinite(mhz) ? 'The HackRF One tunes from 1 MHz to 6 GHz' : 'A number, or one with a unit: 433.92M, 2.4G, 868000k';
+    $('start').disabled = !ok;
+    $('start').title = ok ? '' : 'Give a centre frequency between 1 MHz and 6 GHz first';
+    return ok;
+  }
+  function tune(mhz) {
+    $('freq').value = String(+Math.min(6000, Math.max(1, mhz)).toFixed(6));
+    showFrequency();
+    if (running) $('start').click();                         // a running receiver follows at once
+  }
+  $('freq').addEventListener('input', showFrequency);
+  $('freq').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { if (showFrequency()) $('start').click(); return; }
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    const mhz = frequencyMHz();
+    if (!Number.isFinite(mhz)) return;
+    event.preventDefault();
+    tune(mhz + (event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 1 : 0.1));
+  });
+  let wheelWait = 0;
+  $('spec').addEventListener('wheel', (event) => {
+    const mhz = frequencyMHz();
+    if (!Number.isFinite(mhz)) return;
+    event.preventDefault();
+    const step = +$('rate').value / 10;                      // a tenth of the span shown
+    $('freq').value = String(+Math.min(6000, Math.max(1, mhz + (event.deltaY < 0 ? step : -step))).toFixed(6));
+    showFrequency();
+    clearTimeout(wheelWait);                                 // the radio is retuned when the wheel rests, not at every notch
+    wheelWait = setTimeout(() => { if (running) $('start').click(); }, 250);
+  }, { passive: false });
+  // Space starts and stops, as in the SDR programs it is known from.
+  document.addEventListener('keydown', (event) => {
+    if (event.code !== 'Space' || event.ctrlKey || event.altKey || event.metaKey || event.target.closest('input, select, textarea, button')) return;
+    event.preventDefault();
+    (running ? $('stop') : $('start')).click();
+  });
+  showFrequency();
   $('spec').addEventListener('click', (e) => {
     if (!last || !last.freq_hz || last.freq_hz.length < 2) return;
     const box = $('spec').getBoundingClientRect(), pw = box.width - PAD.l - PAD.r;
@@ -455,7 +513,7 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
       for (const text of [i + 1, (p.freq_hz / 1e6).toFixed(3) + ' MHz', p.level_db.toFixed(1) + ' dB']) { const td = document.createElement('td'); td.textContent = text; tr.appendChild(td); }
       const td = document.createElement('td'), b = document.createElement('button');
       b.className = 'btn'; b.textContent = 'tune'; b.title = 'Set the centre frequency of the receiver to this peak';
-      b.addEventListener('click', () => { $('freq').value = (p.freq_hz / 1e6).toFixed(3); $('offset').value = 0; });
+      b.addEventListener('click', () => { $('offset').value = 0; tune(p.freq_hz / 1e6); });
       td.appendChild(b); tr.appendChild(td); body.appendChild(tr);
     });
     if (running) startPolling();
@@ -498,7 +556,7 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
       }
       const status = info.status;
       if (status.running) {
-        $('source').value = status.source; $('freq').value = status.config.freq_hz / 1e6; $('rate').value = status.config.sample_rate_hz / 1e6;
+        $('source').value = status.source; $('freq').value = status.config.freq_hz / 1e6; showFrequency(); $('rate').value = status.config.sample_rate_hz / 1e6;
         $('lna').value = status.config.lna_gain_db; $('vga').value = status.config.vga_gain_db; $('amp').checked = status.config.amp_enable;
         $('fft').value = status.fft_size; $('avg').value = status.average;
         for (const id of ['lna', 'vga', 'avg']) $(id).dispatchEvent(new Event('input'));
