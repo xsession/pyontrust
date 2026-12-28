@@ -29,6 +29,8 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
 | **Waveforms** | `/waveforms/` | Oscilloscope, spectrum analyser and signal generator for Digilent WaveForms hardware such as the Analog Discovery. |
 | **SDR** | `/sdr/` | HackRF One: live spectrum and waterfall, sweeps, IQ recordings, FM / AM reception. See [SDR](modules/sdr-hackrf.md). |
 
+![The CAN Bus page](images/can-bus.png)
+
 ## Analyse & design
 
 | Page | Address | What it is for |
@@ -36,6 +38,10 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
 | **CSV Plotter** | `/csv/` | Opens recorded CSV files, plots and compares signals, computes metrics and exports. Use it for `power_trace.csv` of a run. Over thirty kinds of plot, selections that show in every plot, and clustering: see [CSV Plotter: plots, analysis and selections](#csv-plotter-plots-analysis-and-selections). |
 | **FlowLab** | `/flowlab/` | Builds a test as blocks and wires, and runs it. |
 | **Interfaces** | `/ifdoc/` | A control panel for the registers and messages of a device's interfaces. |
+
+![The CSV Plotter](images/csv-plotter.png)
+
+![The Interfaces page](images/interfaces.png)
 
 ## Manage
 
@@ -45,6 +51,8 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
 | **Configuration** | `/config/` | Edits the files of `data/profiles`, `data/benches` and `data/limits` in three tabs: **Profiles**, **Benches**, **Limits**. Each file opens in the **Visual editor**: a test profile as instruments, a timeline and step cards with their actions; a bench as instrument cards with settings and calibration; limits as a table per step. **JSON** shows the text that is saved; both views edit the same file. **✎ Edit…** on the HIL Dashboard and on Lab Bench opens the chosen file here. |
 
 ## HIL Dashboard in detail
+
+![A test profile running on a simulated meter](images/run.gif)
 
 1. Type or choose a file in **Profile JSON path**. The list offers
    `data/profiles/*.json`. You may write the full path, the path below
@@ -74,6 +82,8 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
     profile run does not send its samples there yet. The complete trace is in
     the result folder.
 
+![A finished run with its verdict: one limit is broken, so the run failed](images/hil-dashboard.png)
+
 ## Lab Bench in detail
 
 1. Write the file into **Bench JSON path**, for example
@@ -87,6 +97,8 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
 5. **Save** writes the bench back to its file.
 
 ## FlowLab in detail
+
+![FlowLab: a test as blocks and wires](images/flowlab.png)
 
 The toolbar has **Blocks** (the palette), **Properties**, **▶ Run**,
 **■ Stop**, **Clear**, **Save**, **Load**, **Export** (JSON), **Export .py**
