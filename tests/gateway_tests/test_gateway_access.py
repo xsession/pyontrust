@@ -31,7 +31,8 @@ def test_a_page_of_another_site_cannot_run_a_command(client, tmp_path):
     assert client.get("/api/health", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors"}).status_code == 403
 
 
-def test_its_own_page_can(client, tmp_path):
+def test_its_own_page_can(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("PYONTRUST_FLOWLAB_UNSAFE", "1")                     # commands are off unless the lab PC allows them
     answer = client.post("/flowlab/api/execute", json=SHELL, headers={"Origin": "http://localhost"})
     assert answer.status_code == 200 and (tmp_path / "made.txt").exists()
 
@@ -184,7 +185,8 @@ def test_a_fault_of_our_own_is_not_called_a_missing_package(tmp_path):
     client = app.test_client()
     for path in ("/own-fault", "/quotes-pip"):
         answer = client.get(path)
-        assert answer.status_code == 500 and answer.get_json() == {"error": "Internal server error"}, path
+        assert answer.status_code == 500 and "Internal error" in answer.get_json()["error"], path
+        assert "missing_package" not in answer.get_json(), path
 
 
 def test_a_trace_is_thinned_whatever_is_in_the_file(tmp_path):

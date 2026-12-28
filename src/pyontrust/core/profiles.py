@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Iterator, Optional
 
+from pyontrust.core import simulation_guard
 from pyontrust.core.limits import TestSpec
 from pyontrust.core.models import PowerSample, PowerTest, TestContext, TestStep
 from pyontrust.core.runner import PowerTestRunner
@@ -152,11 +153,12 @@ def _build_instruments(cfg: dict[str, Any]) -> dict[str, Any]:
 
     for name, inst_cfg in cfg.items():
         if not isinstance(inst_cfg, dict) or not inst_cfg.get("type"):
-            raise ValueError(f"Instrument {name!r} needs a 'type'")
+            raise ValueError(f"Instrument {name!r} needs a 'type': it has no 'type', name the driver (ppk2, ad3_dwf, simulated, ...)")
         instruments[name] = create_instrument(str(inst_cfg["type"]), flat_params(inst_cfg))
 
-    # Without any instrument the run is a simulation, and its results say so
-    if not cfg:
+    # Without any instrument the run is a simulation, and its results say so. A station set to real hardware only
+    # (PYONTRUST_ALLOW_SIMULATION=0) gets no meter instead.
+    if not cfg and simulation_guard.allowed():
         instruments["power_meter"] = SimulatedPowerMeter()
 
     return instruments

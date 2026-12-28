@@ -1,58 +1,43 @@
 {
   "page": "scan3d",
-  "about": "Computes a disparity map, metric depth and a point cloud from a left and right stereo picture.",
+  "about": "Computes live depth, a disparity map and a point cloud from two cameras side by side.",
   "tabs": {},
   "sections": {
-    "Stereo rig & source": "The camera geometry that turns disparity into metres, and where the stereo pair comes from.",
-    "Results": "The two pictures, the depth map and the disparity map of the last run, with the share of matched pixels."
+    "Stereo rig": "The two cameras and the geometry that turns disparity into a distance.",
+    "Camera position compensation": "Finds the same features in both pictures and corrects zoom, roll and height offset between the cameras.",
+    "Capture": "Takes one picture from both cameras at the same moment and computes depth from the pair."
   },
   "fields": {
-    "s-mode": {
-      "help": "Where the stereo pair comes from: a simulated scene with objects at 0.5, 1 and 2 m, or your own left and right pictures.",
+    "left": {
+      "help": "The camera on the left, seen from behind the cameras.",
       "advanced": false
     },
-    "s-fx": {
-      "help": "Horizontal focal length of the camera in pixels, from its calibration. Depth is fx × baseline / disparity, so an error scales every depth.",
+    "right": {
+      "help": "The camera on the right, seen from behind the cameras.",
       "advanced": false
     },
-    "s-fy": {
-      "help": "Vertical focal length in pixels, from the calibration. It only scales the Y coordinate of the 3D points.",
+    "baseline": {
+      "help": "Distance between the two lenses. Measure it on your rig: depth is proportional to it.",
       "advanced": false
     },
-    "s-cx": {
-      "help": "X of the principal point (optical centre) in the picture, usually near half the width. It shifts the X of the 3D points.",
+    "fx": {
+      "help": "Focal length in pixels at the full preview width; filled in for phones. An error scales every depth.",
       "advanced": false
     },
-    "s-cy": {
-      "help": "Y of the principal point (optical centre) in the picture, usually near half the height. It shifts the Y of the 3D points.",
-      "advanced": false
-    },
-    "s-baseline-mm": {
-      "help": "Distance between the optical centres of the two cameras. Measure it on your rig: depth is proportional to it.",
-      "advanced": false
-    },
-    "s-num-disp": {
-      "help": "Search range of the matcher. Must exceed the disparity of the closest object; larger = nearer objects found, but slower. Rounded down to ×16.",
-      "advanced": false
-    },
-    "s-width": {
-      "help": "Width of the simulated pictures. Larger = more points but a slower run. Not used for uploaded pictures.",
-      "advanced": false
-    },
-    "s-height": {
-      "help": "Height of the simulated pictures. Larger = more points but a slower run. Not used for uploaded pictures.",
-      "advanced": false
-    },
-    "s-seed": {
-      "help": "Start value of the random texture of the simulated scene. The same seed gives the same pictures.",
+    "num-disp": {
+      "help": "Search range of the matcher. Larger = nearer objects found, but slower; auto sizes it from the aligned scene.",
       "advanced": true
     },
-    "s-left-file": {
-      "help": "Picture of the left camera. The pair is taken as already rectified: the same point lies on the same row in both.",
+    "rotate": {
+      "help": "Turns both pictures, for cameras that are mounted sideways.",
       "advanced": false
     },
-    "s-right-file": {
-      "help": "Picture of the right camera. It must have the same size as the left one, or the run is refused.",
+    "track": {
+      "help": "Aligns by itself once both cameras see the same scene, and follows when one is nudged.",
+      "advanced": false
+    },
+    "ref-mm": {
+      "help": "Known distance to the middle of the scene. It makes the depth absolute; leave it empty for relative depth.",
       "advanced": false
     }
   }

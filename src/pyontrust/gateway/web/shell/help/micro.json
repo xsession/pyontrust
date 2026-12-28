@@ -3,17 +3,37 @@
   "about": "Makes one sharp picture and a metric height map from a series of pictures taken at different focus heights.",
   "tabs": {},
   "sections": {
-    "Capture & stacking parameters": "How many focus frames are stacked and how frame number and pixels turn into micrometres.",
-    "Results": "The stacked picture, the height map and the height statistics of the last run.",
-    "Exports": "The files the last run wrote: a JSON report, the height map as PNG and the surface as STL."
+    "Cameras": "The phones and USB cameras that are connected. All that are ticked run side by side and capture together.",
+    "Capture": "Take the pictures of the focus series: by hand, one plane per click, or let a phone step its lens by itself.",
+    "Stack & depth": "How plane number and pixels turn into micrometres when the planes were taken by hand."
   },
   "fields": {
-    "p-nframes": {
-      "help": "Number of pictures in the focus series. More = finer height steps and a slower run.",
+    "rotate": {
+      "help": "Turns the pictures of all cameras, for a camera that is mounted sideways.",
       "advanced": false
     },
+    "max-px": {
+      "help": "Long edge of the captured pictures. Larger = finer detail, but 12-megapixel stills stack slowly.",
+      "advanced": true
+    },
+    "sweep-n": {
+      "help": "Number of focus steps of the automatic sweep. More = finer height steps and a longer sweep.",
+      "advanced": false
+    },
+    "sweep-near": {
+      "help": "Nearest focus distance of the sweep, from the lens. Set it a little in front of the highest point.",
+      "advanced": false
+    },
+    "sweep-far": {
+      "help": "Farthest focus distance of the sweep, from the lens. Set it a little behind the lowest point.",
+      "advanced": false
+    },
+    "sweep-settle": {
+      "help": "Wait after each lens step before the picture is taken. Longer if the pictures are blurred.",
+      "advanced": true
+    },
     "p-step-um": {
-      "help": "Height the focus moves between two frames. Height = Z₀ + frame number × step, so it sets the scale of the height map.",
+      "help": "Height the focus moves between two planes taken by hand. Height = Z₀ + plane number × step.",
       "advanced": false
     },
     "p-z0-um": {
@@ -24,17 +44,9 @@
       "help": "Size of one pixel on the object. It scales X and Y of the exported STL surface; take it from the magnification.",
       "advanced": false
     },
-    "p-width": {
-      "help": "Width of the synthetic scene. Larger = more detail but a slower run.",
+    "p-align": {
+      "help": "Lines the pictures up before stacking. Yes for a hand-held camera, No on a rigid stand, where it is faster.",
       "advanced": false
-    },
-    "p-height": {
-      "help": "Height of the synthetic scene. Larger = more detail but a slower run.",
-      "advanced": false
-    },
-    "p-seed": {
-      "help": "Start value of the random synthetic scene. The same seed gives the same frames.",
-      "advanced": true
     }
   }
 }

@@ -121,7 +121,7 @@ class BenchService:
             except Exception as exc:
                 self._instrument_errors[cfg.name] = str(exc)
                 results[cfg.name] = f"error: {exc}"
-                logger.warning("Failed to instantiate %s: %s", cfg.type, exc)
+                logger.warning("Failed to instantiate %s: %s", cfg.name, exc)
 
         return results
 

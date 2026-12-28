@@ -4,14 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>⌁ Waveforms — pyontrust</title>
+<link rel="stylesheet" href="/static/shell/tokens.css">
+<link rel="stylesheet" href="/static/shell/components.css">
 <style>
-:root {
-  --bg: #1e1e2e; --bg2: #252538; --bg3: #2d2d44; --bg4: #353550;
-  --fg: #cdd6f4; --fg-dim: #6c7086;
-  --accent: #89b4fa; --green: #a6e3a1; --red: #f38ba8;
-  --yellow: #f9e2af; --peach: #fab387; --mauve: #cba6f7;
-  --teal: #94e2d5; --border: #45475a; --radius: 6px;
-}
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); overflow-x: hidden; }
 
@@ -86,13 +81,14 @@ canvas.scope.near-level { cursor: ns-resize; }
 .demo-note { padding: 4px 10px; border: 1px solid var(--yellow); border-radius: var(--radius); color: var(--yellow); background: color-mix(in srgb, var(--yellow) 12%, transparent); font-size: 12px; }
 .demo-note[hidden] { display: none; }
 </style>
-  <link rel="stylesheet" href="/static/shell/host-theme.css">
-  <script src="/static/shell/host-theme.js"></script>
+<link rel="stylesheet" href="/static/shell/ui-foundation.css">
+<link rel="stylesheet" href="/static/shell/host-theme.css">
+<script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
-<div class="container">
+<main class="container">
   <header>
-    <h1>⌁ Waveforms</h1>
+    <h1 data-page-title>⌁ Waveforms</h1>
     <span class="status-pill idle" id="status-pill">loading devices…</span>
     <div class="form-group" style="margin-left:auto; min-width:260px;">
       <label for="device-select">Device</label>
@@ -205,7 +201,7 @@ canvas.scope.near-level { cursor: ns-resize; }
   </section>
 
   <p class="msg" id="page-msg"></p>
-</div>
+</main>
 
 <script>
 "use strict";
@@ -605,5 +601,6 @@ $("gen-stop").addEventListener("click", () => genCall("/stop", {}).then(ok => { 
 showBadges();
 init();
 </script>
+<script src="/static/shell/ui-foundation.js"></script>
 </body>
 </html>

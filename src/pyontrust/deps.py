@@ -51,6 +51,7 @@ class Package:
 PACKAGES: tuple[Package, ...] = (
     # -- without these the gateway does not start
     Package("flask", "flask>=3.1", "standard", "the gateway itself: every page"),
+    Package("waitress", "waitress>=3.0", "standard", "the gateway's web server; without it Flask's development server is used"),
     Package("numpy", "numpy>=2.0,<3", "standard", "every measurement and analysis"),
     # -- the tools
     Package("scipy", "scipy>=1.13", "standard", "Waveforms, SDR, vibration and control-loop analysis, FlowLab filters"),

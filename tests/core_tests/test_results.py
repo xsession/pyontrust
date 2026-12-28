@@ -245,8 +245,8 @@ def wait(service):
 
 def test_service_runs_stops_and_refuses(tmp_path):
     service = TestService(tmp_path / "a")
-    for bad in (5, "", "none.json"):
-        assert service.start_profile(bad)["state"] == "refused"
+    assert service.start_profile(5)["state"] == "refused"
+    assert service.start_profile("none.json")["state"] == "not_found"
     path = profile(tmp_path, actions=[{"type": "run", "name": "idle", "duration_s": 0.3}])
     assert service.start_profile(str(path))["state"] == "running"
     assert "already" in service.start_profile(str(path))["error"]
@@ -264,12 +264,18 @@ def test_bench_service_with_the_shipped_bench(tmp_path, monkeypatch):
     monkeypatch.delenv("PYONTRUST_BENCH", raising=False)
     service = BenchService()
     assert service.load()["loaded"]
-    assert service.instantiate_all() == {"power_meter": "ok"}
+    # the shipped bench names real instruments; they are only made here, not opened
+    assert service.instantiate_all() == {"power_meter": "ok", "seek_thermal": "ok", "android_sensors": "ok"}
+    assert not any(status["simulated"] for status in service.instrument_status())
+    bench = tmp_path / "bench.json"
+    bench.write_text(json.dumps({"name": "b", "instruments": [{"type": "simulated"}]}))
+    service = BenchService(bench_path=str(bench))
+    assert service.load()["loaded"] and service.instantiate_all() == {"power_meter": "ok"}
     status = service.instrument_status()[0]
     assert status["status"] == "connected" and status["simulated"]
     assert service.get_instrument("simulated") is service.get_instrument("power_meter")
     assert service.may_use("data/benches/new.json")
-    assert not service.may_use("/etc/passwd") and not service.may_use("data/../pyproject.toml") and not service.may_use(tmp_path / "x.json")
+    assert not service.may_use("/etc/passwd") and not service.may_use("data/../pyproject.toml") and not service.may_use("/elsewhere/x.json")
 
 
 def test_artifacts_of_one_run_do_not_reach_another(tmp_path):

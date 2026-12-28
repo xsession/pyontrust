@@ -64,6 +64,14 @@
     if (!label) { const first = el.parentElement?.querySelector(':scope > label'); if (first && el.parentElement.querySelectorAll('input,select,textarea').length === 1) label = first; }
     return label;
   }
+  /** What the label says, without the field that stands in it: a select would add all its options. */
+  function labelText(label) {
+    if (!label) return '';
+    if (!label.querySelector('select, textarea, .ug-ui')) return label.textContent;
+    const copy = label.cloneNode(true);
+    copy.querySelectorAll('select, textarea, .ug-ui').forEach(part => part.remove());
+    return copy.textContent;
+  }
   /** The element that holds this one field and its label, or null when the field shares its place with others. */
   function wrapOf(el, label) {
     let wrap = el.parentElement;
@@ -74,7 +82,7 @@
   }
   function rangeText(el) {
     if (el.type !== 'number' && el.type !== 'range') return '';
-    const unit = (labelOf(el)?.textContent.match(/\(([^)]{1,12})\)\s*$/) || [])[1] || '';
+    const unit = (labelText(labelOf(el)).match(/\(([^)]{1,12})\)\s*$/) || [])[1] || '';
     const fmt = v => `${Number(v)}${unit ? ` ${unit}` : ''}`;
     if (el.min !== '' && el.max !== '') return `${Number(el.min)} – ${fmt(el.max)}`;
     if (el.min !== '') return `at least ${fmt(el.min)}`;
@@ -92,7 +100,7 @@
     if (el.dataset.ug || !isField(el)) return;
     el.dataset.ug = '1';
     const label = labelOf(el), wrap = wrapOf(el, label), info = help.fields?.[el.id] || {};
-    const name = clean(label?.textContent || el.getAttribute('aria-label') || el.placeholder || el.title || el.id.replace(/[-_]+/g, ' '));
+    const name = clean(labelText(label) || el.getAttribute('aria-label') || el.placeholder || el.title || el.id.replace(/[-_]+/g, ' '));
     const field = { el, wrap, label, name, def: defaultOf(el), info, tab: tabOf(el) };
     fields.push(field);
     const range = rangeText(el), text = [info.help, range && `Range ${range}`].filter(Boolean).join(' · ');
@@ -451,7 +459,7 @@
         for (const el of doc.querySelectorAll('input[id], select[id], textarea[id]')) {
           if (SKIP.has(el.type)) continue;
           const label = doc.querySelector(`label[for="${el.id}"]`) || el.closest('label') || (el.previousElementSibling?.tagName === 'LABEL' ? el.previousElementSibling : null);
-          const name = clean(label?.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '');
+          const name = clean(labelText(label) || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '');
           const about = info.fields?.[el.id]?.help || '';
           if (!name && !about) continue;
           const panel = el.closest('.tab-panel'), tab = panel?.id.replace(/^(tab|panel)-/, '');

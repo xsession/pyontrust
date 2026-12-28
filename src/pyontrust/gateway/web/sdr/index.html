@@ -4,14 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SDR — HackRF One — pyontrust</title>
+<link rel="stylesheet" href="/static/shell/tokens.css">
+<link rel="stylesheet" href="/static/shell/components.css">
 <style>
-:root {
-  --bg: #1e1e2e; --bg2: #252538; --bg3: #2d2d44; --bg4: #353550;
-  --fg: #cdd6f4; --fg-dim: #8b90a8;
-  --accent: #89b4fa; --green: #a6e3a1; --red: #f38ba8;
-  --yellow: #f9e2af; --peach: #fab387; --mauve: #cba6f7;
-  --teal: #94e2d5; --border: #45475a; --radius: 6px;
-}
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); }
 .container { max-width: 1500px; margin: 0 auto; padding: 16px 20px; }
@@ -106,13 +101,14 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
 @media (max-width: 899px) { .layout { display: flex; flex-direction: column; } main { order: -1; } .layout > * { width: 100%; } .sweep { grid-template-columns: minmax(0, 1fr); } #spec { height: 240px; } #fall { height: 140px; } }
 .freq-read { margin: -2px 0 6px 112px; font: 11px monospace; color: var(--fg-dim); } .freq-read.bad { color: var(--red); }
 </style>
+  <link rel="stylesheet" href="/static/shell/ui-foundation.css">
   <link rel="stylesheet" href="/static/shell/host-theme.css">
   <script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
 <div class="container">
   <header>
-    <h1 title="Live spectrum and waterfall, wide sweeps, IQ recordings and FM / AM reception. The same radio and the same signal processing are in FlowLab as the SDR blocks">📡 SDR — HackRF One</h1>
+    <h1 data-page-title title="Live spectrum and waterfall, wide sweeps, IQ recordings and FM / AM reception. The same radio and the same signal processing are in FlowLab as the SDR blocks">📡 SDR — HackRF One</h1>
     <span class="pill" id="device">looking for a HackRF…</span>
     <span class="pill" id="state">stopped</span>
   </header>
@@ -567,5 +563,6 @@ audio { width: 100%; margin-top: 8px; height: 34px; }
   })();
 })();
 </script>
+<script src="/static/shell/ui-foundation.js"></script>
 </body>
 </html>

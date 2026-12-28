@@ -21,6 +21,39 @@ from pyontrust.core.profiles import load_profile, run_profile
 
 logger = logging.getLogger("pyontrust.services.test_service")
 
+PROFILES_DIR = pathlib.Path("data/profiles")
+DEFAULT_PROFILE = "default"
+
+
+def resolve_profile_path(profile: Any = None) -> pathlib.Path:
+    """The file of a profile: by its path, as written from ``data/`` or by its bare name; none is the default profile."""
+    if profile is not None and not isinstance(profile, str):
+        raise ValueError("name the profile's file")
+    ref = (profile or "").strip() or DEFAULT_PROFILE
+    for path in (pathlib.Path(ref), pathlib.Path("data") / ref, PROFILES_DIR / ref, PROFILES_DIR / f"{ref}.json",
+                 PROFILES_DIR / pathlib.Path(ref).name):
+        if path.is_file():
+            return path
+    raise FileNotFoundError(f"Profile not found: {ref}")
+
+
+def list_profiles() -> list[dict[str, Any]]:
+    """Profiles in ``data/profiles`` (default first)."""
+    out: list[dict[str, Any]] = []
+    if PROFILES_DIR.is_dir():
+        for f in sorted(PROFILES_DIR.glob("*.json")):
+            try:
+                raw = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(raw, dict):
+                continue
+            out.append({"name": f.stem, "path": str(f), "title": raw.get("name", f.stem),
+                        "description": raw.get("description", ""), "default": f.stem == DEFAULT_PROFILE,
+                        "steps": len(raw.get("steps") or [a for a in raw.get("actions") or [] if a.get("type") == "run"])})
+    out.sort(key=lambda d: (not d["default"], d["name"].startswith("_"), d["name"]))
+    return out
+
 
 class RunState(enum.Enum):
     IDLE = "idle"
@@ -29,14 +62,6 @@ class RunState(enum.Enum):
     FINISHED = "finished"
     ERROR = "error"
     STOPPED = "stopped"
-
-
-def find_profile(name: Any) -> pathlib.Path:
-    """A profile by its path, also as written from ``data/`` or by its bare name."""
-    if not isinstance(name, str) or not name.strip():
-        raise ValueError("name the profile's file")
-    places = (pathlib.Path(name), pathlib.Path("data") / name, pathlib.Path("data/profiles") / name, pathlib.Path("data/profiles") / f"{name}.json")
-    return next((p for p in places if p.is_file()), places[0])
 
 
 @dataclass
@@ -138,7 +163,9 @@ class TestService:
             if given is not None and not isinstance(given, dict):
                 return {"error": f"{what} is an object", "state": "refused"}
         try:
-            profile = load_profile(find_profile(profile_path))
+            profile = load_profile(resolve_profile_path(profile_path))
+        except FileNotFoundError as exc:
+            return {"error": str(exc), "state": "not_found"}
         except (OSError, TypeError, ValueError) as exc:
             return {"error": f"The profile cannot be read: {exc}", "state": "refused"}
         profile_path = str(profile.path)
@@ -189,7 +216,7 @@ class TestService:
         t.start()
 
         self._fire_state_change(RunState.RUNNING, {"run_id": run_id})
-        return {"run_id": run_id, "state": RunState.RUNNING.value}
+        return {"run_id": run_id, "state": RunState.RUNNING.value, "profile": profile_path}
 
     def start_test(
         self,

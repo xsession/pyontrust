@@ -10,6 +10,10 @@
     "bench-path": {
       "help": "The bench file that Load reads and Save writes: pick one from the list, or type the path of a .json file in the data folder.",
       "advanced": false
+    },
+    "bench-select": {
+      "help": "The bench files that are there. Custom path takes one from another place.",
+      "advanced": false
     }
   }
 }

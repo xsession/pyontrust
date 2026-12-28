@@ -1,0 +1,17 @@
+{
+  "page": "station",
+  "about": "Says whether this station is ready, who works on which device, when instruments are due for calibration, and what was done.",
+  "tabs": {
+    "overview": "Who works on which device, the self-test of every tool, and the yield of the last 30 days.",
+    "runs": "Every recorded run with its operator, device and outcome; it can be filtered and saved as CSV.",
+    "instruments": "The instruments of the station and when each has to be calibrated again.",
+    "audit": "Every action that changed something, in order. A changed or deleted entry is found by Verify chain."
+  },
+  "sections": {
+    "Session": "The operator and the device under test; both are written into every action and run.",
+    "Station": "The name and place of this station, as they appear in the records.",
+    "Self-test": "Checks drivers, attached hardware and settings of every tool.",
+    "Instrument register": "An instrument whose calibration is overdue makes the station not ready."
+  },
+  "fields": {}
+}

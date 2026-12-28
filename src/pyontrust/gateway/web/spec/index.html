@@ -4,14 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>🌈 Spectroscopy — pyontrust</title>
+<link rel="stylesheet" href="/static/shell/tokens.css">
+<link rel="stylesheet" href="/static/shell/components.css">
 <style>
-:root {
-  --bg: #1e1e2e; --bg2: #252538; --bg3: #2d2d44; --bg4: #353550;
-  --fg: #cdd6f4; --fg-dim: #6c7086;
-  --accent: #89b4fa; --green: #a6e3a1; --red: #f38ba8;
-  --yellow: #f9e2af; --peach: #fab387; --mauve: #cba6f7;
-  --teal: #94e2d5; --border: #45475a; --radius: 6px;
-}
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); overflow-x: hidden; }
 
@@ -69,9 +64,8 @@ table.lines td.nm { color: var(--teal); }
   header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; } header h1 { font-size: 15px; }
   .card { margin: 0; padding: 8px 10px; min-height: 0; overflow: auto; } .card h3 { margin-bottom: 6px; }
   .container > section.card:nth-of-type(1) { grid-column: 1; grid-row: 2 / 4; }
-  .container:has(> section.card:nth-of-type(3)) > section.card:nth-of-type(1) { grid-row: 2; }
-  .container > section.card:nth-of-type(3) { grid-column: 1; grid-row: 3; }
-  #results-card { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; } #results-card > * { flex: none; }
+  #live-card { grid-column: 2; grid-row: 2; max-height: 34vh; }
+  #results-card { grid-column: 2; grid-row: 3; display: flex; flex-direction: column; } #results-card > * { flex: none; }
   #progress { grid-column: 2; grid-row: 2; align-self: start; margin: 0; z-index: 1; }
   .form-row, .file-row { grid-template-columns: 1fr 1fr; gap: 6px 8px; margin-bottom: 6px; } .form-group { min-width: 0; } .form-group input, .form-group select { min-width: 0; width: 100%; padding: 4px 8px; }
   .btn-bar { margin-top: 6px; flex-wrap: wrap; }
@@ -81,16 +75,20 @@ table.lines td.nm { color: var(--teal); }
   .image-card img { flex: 1 1 0; min-height: 0; height: 0; object-fit: contain; }
   .plot-wrap svg { min-width: 0; }
 }
+  /* the select and its button side by side; the guide puts its hint after the select: below both */
+  .with-button { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: row dense; gap: 6px; }
+  .with-button > :not(select, button) { grid-column: 1 / -1; }
 </style>
-  <link rel="stylesheet" href="/static/shell/host-theme.css">
-  <script src="/static/shell/host-theme.js"></script>
+<link rel="stylesheet" href="/static/shell/ui-foundation.css">
+<link rel="stylesheet" href="/static/shell/host-theme.css">
+<script src="/static/shell/host-theme.js"></script>
 </head>
 <body>
-<div class="container">
+<main class="container">
   <header>
     <div>
-      <h1>🌈 Spectroscopy — Slit-Image Spectrometer</h1>
-      <p class="sub">Slit image → column extraction → smoothing → nm calibration → peak detection with reference lines (Theremino V5 chain)</p>
+      <h1 data-page-title>🌈 Spectroscopy — Slit-Image Spectrometer</h1>
+      <p class="sub" data-page-subtitle>Slit image → column extraction → smoothing → nm calibration → peak detection with reference lines (Theremino V5 chain)</p>
     </div>
     <span class="status-pill idle" id="run-status">Idle</span>
   </header>
@@ -98,15 +96,23 @@ table.lines td.nm { color: var(--teal); }
   <section class="card">
     <h3>Source &amp; processing parameters</h3>
     <div class="form-row">
-      <div class="form-group"><label for="sp-source">Source</label>
-        <select id="sp-source" title="A simulated lamp needs nothing. A slit image is a photo of the spectrum your grating throws: its columns are read as wavelengths from λ min to λ max">
-          <option value="simulated" selected>Simulated lamp</option>
-          <option value="upload">Slit image from a file</option>
-        </select>
+      <div class="form-group" style="grid-column: 1 / -1;"><label for="sp-source">Source</label>
+        <div class="with-button">
+          <select id="sp-source" title="A camera that looks at the slit, a photo of the spectrum your grating throws, or a simulated lamp, which needs nothing">
+            <option value="" selected>Choose a source…</option>
+            <optgroup label="Cameras" id="sp-cameras"><option disabled>scanning…</option></optgroup>
+            <option value="upload">Slit image from a file</option>
+            <option value="simulated">Simulated lamp</option>
+          </select>
+          <button class="btn btn-secondary" id="sp-rescan" type="button" title="Look for cameras again" aria-label="Look for cameras again">↻</button>
+        </div>
       </div>
       <div class="form-group" id="sp-file-group" hidden><label for="sp-file">Slit image (PNG, JPEG)</label><input id="sp-file" type="file" accept="image/png,image/jpeg,image/bmp"></div>
-      <div class="form-group"><label for="sp-lamp" id="sp-lamp-label">Lamp</label>
-        <select id="sp-lamp" title="Simulated: the lamp that shines. Slit image: the lamp whose known lines the found ones are compared with">
+      <div class="form-group" data-camera hidden><label for="sp-band0">Slit band top (%)</label><input id="sp-band0" type="number" min="0" max="99" step="1" value="40"></div>
+      <div class="form-group" data-camera hidden><label for="sp-band1">Slit band bottom (%)</label><input id="sp-band1" type="number" min="1" max="100" step="1" value="60"></div>
+      <div class="form-group" data-camera hidden><label for="sp-still">Image</label><select id="sp-still"><option value="0">Live frame (fast)</option><option value="1">Full-res still</option></select></div>
+      <div class="form-group"><label for="sp-lamp" id="sp-lamp-label">Compare with the lines of</label>
+        <select id="sp-lamp" title="Simulated: the lamp that shines. Camera or slit image: the lamp whose known lines the found ones are compared with">
           <option value="mercury" selected>Mercury</option>
           <option value="sodium">Sodium</option>
           <option value="helium">Helium</option>
@@ -119,11 +125,19 @@ table.lines td.nm { color: var(--teal); }
       <div class="form-group"><label>Spectrum bins</label><input id="sp-bins" type="number" min="64" max="1024" step="32" value="256"></div>
       <div class="form-group"><label>Smoothing k (0.05–1)</label><input id="sp-kfilter" type="number" min="0.05" max="1" step="0.05" value="0.5"></div>
       <div class="form-group"><label>Average frames</label><input id="sp-avg-n" type="number" min="1" max="32" step="1" value="1"></div>
-      <div class="form-group"><label>Noise seed</label><input id="sp-seed" type="number" step="1" value="7"></div>
+      <div class="form-group" id="sp-seed-group" hidden><label for="sp-seed">Seed</label><input id="sp-seed" type="number" step="1" value="7"></div>
     </div>
     <div class="btn-bar">
       <button class="btn btn-primary" id="run-btn" type="button">▶ Acquire spectrum</button>
-      <span class="msg" id="run-msg">Simulated slit image — emission lines of the selected lamp.</span>
+      <span class="msg" id="run-msg">Choose a source, then acquire.</span>
+    </div>
+  </section>
+
+  <section class="card" id="live-card" hidden>
+    <h3>Live slit view</h3>
+    <div style="position:relative;max-width:900px">
+      <img id="sp-live" alt="live camera view of the slit" style="width:100%;display:block;border-radius:6px;background:var(--bg);min-height:120px">
+      <div id="sp-band" style="position:absolute;left:0;right:0;border:2px solid var(--green);background:color-mix(in srgb, var(--green) 12%, transparent);pointer-events:none"></div>
     </div>
   </section>
 
@@ -144,7 +158,7 @@ table.lines td.nm { color: var(--teal); }
       <tbody id="lines-body"></tbody>
     </table>
   </section>
-</div>
+</main>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -239,15 +253,8 @@ $('csv-btn').addEventListener('click', () => {
   const text = 'wavelength_nm,intensity\n' + SHOWN.gridNm.map((nm, i) => `${nm},${SHOWN.spec[i]}`).join('\n') + '\n';
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
-  link.download = `spectrum_${$('sp-source').value === 'upload' ? 'image' : $('sp-lamp').value}.csv`;
+  link.download = `spectrum_${cameraSource() ? 'camera' : $('sp-source').value === 'upload' ? 'image' : $('sp-lamp').value}.csv`;
   link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-});
-$('sp-source').addEventListener('change', () => {
-  const upload = $('sp-source').value === 'upload';
-  $('sp-file-group').hidden = !upload;
-  $('sp-seed').closest('.form-group').hidden = upload;
-  $('sp-lamp-label').textContent = upload ? 'Compare with the lines of' : 'Lamp';
-  $('run-msg').textContent = upload ? 'Choose the photo of the spectrum, set λ min and λ max to what its left and right edge are, then acquire.' : 'Simulated slit image — emission lines of the selected lamp.';
 });
 const fileAsBase64 = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -265,18 +272,19 @@ async function runSpectrum() {
   $('run-msg').textContent = '';
   $('run-msg').className = 'msg';
   try {
-    const upload = $('sp-source').value === 'upload';
-    if (upload && !$('sp-file').files[0]) throw new Error('Choose a slit image first.');
+    const source = $('sp-source').value;
+    if (!source) throw new Error('Choose a source first: a camera that looks at the slit, a slit image, or the simulated lamp.');
+    if (source === 'upload' && !$('sp-file').files[0]) throw new Error('Choose a slit image first.');
     const body = {
-      mode: upload ? 'upload' : 'simulated',
-      ...(upload ? { image_b64: await fileAsBase64($('sp-file').files[0]) } : {}),
+      ...(source === 'upload' ? { mode: 'upload', image_b64: await fileAsBase64($('sp-file').files[0]) }
+        : source === 'simulated' ? { mode: 'simulated', seed: +$('sp-seed').value }
+        : { mode: 'camera', source, still: $('sp-still').value === '1', band_y0: +$('sp-band0').value / 100, band_y1: +$('sp-band1').value / 100 }),
       lamp: $('sp-lamp').value,
       nm_min: +$('sp-nm-min').value,
       nm_max: +$('sp-nm-max').value,
       n_bins: +$('sp-bins').value,
       kfilter: +$('sp-kfilter').value,
       average_n: +$('sp-avg-n').value,
-      seed: +$('sp-seed').value,
     };
     const r = await fetch('/spec/api/run', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
     const d = await r.json();
@@ -306,7 +314,7 @@ async function runSpectrum() {
     $('lines-body').innerHTML = rows || '<tr><td colspan="6" style="color:var(--fg-dim)">no peaks detected</td></tr>';
 
     setPill('done', 'Done');
-    $('run-msg').textContent = `${st.n_peaks} emission line(s) found, ${matched} of them at a known line of ${body.lamp} (${st.elapsed_s} s)`;
+    $('run-msg').textContent = `${st.mode === 'simulated' ? 'Simulated, not measured: ' : ''}${st.n_peaks} emission line(s) found, ${matched} of them at a known line of ${body.lamp} (${st.elapsed_s} s)`;
   } catch (e) {
     setPill('error', 'Failed');
     const m = $('run-msg');
@@ -319,8 +327,49 @@ async function runSpectrum() {
 }
 
 $('run-btn').addEventListener('click', runSpectrum);
-// Live by default: acquire a spectrum immediately on load.
-runSpectrum();
+
+// ── Camera source + live slit view ───────────────────────────────────
+async function loadSources(refresh = false) {
+  const d = await fetch('/spec/api/cameras' + (refresh ? '?refresh=1' : '')).then(r => r.json()).catch(() => ({ cameras: [] }));
+  const kept = $('sp-source').value;
+  const options = (d.cameras || []).map(c => Object.assign(new Option(c.label, c.source || ''), { disabled: !c.source }));
+  if (!options.length) options.push(Object.assign(new Option('No camera found: connect a phone or a USB camera', ''), { disabled: true }));
+  $('sp-cameras').replaceChildren(...options);
+  $('sp-source').value = [...$('sp-source').options].some(o => o.value === kept && !o.disabled) ? kept : '';
+  showSource();
+}
+/** The camera that is chosen, or nothing: a photo and the simulated lamp have no live view. */
+const cameraSource = () => ['', 'upload', 'simulated'].includes($('sp-source').value) ? '' : $('sp-source').value;
+function showSource() {
+  const source = $('sp-source').value, camera = cameraSource();
+  document.querySelectorAll('[data-camera]').forEach(el => { el.hidden = !camera; });
+  $('live-card').hidden = !camera;
+  $('sp-file-group').hidden = source !== 'upload';
+  $('sp-seed-group').hidden = source !== 'simulated';
+  $('sp-lamp-label').textContent = source === 'simulated' ? 'Lamp' : 'Compare with the lines of';
+  $('run-msg').className = 'msg';
+  $('run-msg').textContent = camera ? 'Point the camera at the spectrometer slit, set the band, then acquire.'
+    : source === 'upload' ? 'Choose the photo of the spectrum, set λ min and λ max to what its left and right edge are, then acquire.'
+    : source === 'simulated' ? 'Simulated slit image: the emission lines of the chosen lamp.' : 'Choose a source, then acquire.';
+  startLive();
+}
+// The camera is read only once it is chosen, and not in a hidden page.
+function startLive() {
+  const src = cameraSource();
+  if (src && !document.hidden) $('sp-live').src = `/spec/api/stream?source=${encodeURIComponent(src)}&_=${Date.now()}`;
+  else $('sp-live').removeAttribute('src');
+  drawBand();
+}
+function drawBand() {
+  const t = +$('sp-band0').value, b = +$('sp-band1').value;
+  Object.assign($('sp-band').style, { top: `${t}%`, height: `${Math.max(0, b - t)}%` });
+}
+$('sp-source').addEventListener('change', showSource);
+$('sp-rescan').addEventListener('click', () => loadSources(true));
+['sp-band0', 'sp-band1'].forEach(id => $(id).addEventListener('input', drawBand));
+document.addEventListener('visibilitychange', startLive);
+loadSources();
 </script>
+<script src="/static/shell/ui-foundation.js"></script>
 </body>
 </html>

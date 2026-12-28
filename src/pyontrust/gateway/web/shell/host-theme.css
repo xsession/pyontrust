@@ -138,6 +138,7 @@
 :root[data-host="embeddyn"] .workspace-titles h1 { font-size: 12px; white-space: nowrap; }
 :root[data-host="embeddyn"] .workspace-titles p { margin: 0; font-size: 11px; }
 :root[data-host="embeddyn"] .workspace-actions { gap: 3px; }
+:root[data-host="embeddyn"] .session-chip { min-height: 22px; padding: 0 8px; border-radius: 2px; font-size: 11px; }
 :root[data-host="embeddyn"] .icon-button { width: 22px; min-width: 22px; height: 22px; min-height: 22px; border-radius: 2px; font-size: 13px; }
 :root[data-host="embeddyn"] .frame-loading { background: rgba(19, 21, 24, 0.88); }
 :root[data-host="embeddyn"] .spinner { width: 16px; height: 16px; }

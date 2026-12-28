@@ -3,7 +3,8 @@
 Mounts at ``/hil/`` and provides:
 
 - ``GET  /hil/``                  → SPA dashboard
-- ``POST /hil/api/start``         → start a profile run
+- ``GET  /hil/api/profiles``      → available profiles (the default one first)
+- ``POST /hil/api/start``         → start a profile run (no profile → the default)
 - ``POST /hil/api/stop``          → request stop
 - ``GET  /hil/api/status``        → current run status
 - ``GET  /hil/api/history``       → run history
@@ -36,12 +37,18 @@ def index():
 
 # ── Test execution API ──────────────────────────────────────────────────
 
+@bp.route("/api/profiles")
+def profiles():
+    from pyontrust.services.test_service import DEFAULT_PROFILE, list_profiles
+
+    return jsonify({"default": DEFAULT_PROFILE, "profiles": list_profiles()})
+
+
 @bp.route("/api/start", methods=["POST"])
 def start_test():
-    body = request.get_json(force=True)
-    profile_path = body.get("profile") if isinstance(body, dict) else None
-    if not profile_path:
-        return jsonify({"error": "Missing 'profile' field"}), 400
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    profile_path = body.get("profile") or ""      # empty: the default profile
 
     test_svc = current_app.extensions.get("test_service")
     if test_svc is None:
@@ -52,13 +59,43 @@ def start_test():
         bench_overrides=body.get("bench_overrides"),
         meta=body.get("meta"),
     )
-    status_code = 200 if "error" not in result else 400 if result["state"] == "refused" else 409
+    if "error" in result:
+        status_code = {"refused": 400, "not_found": 404}.get(result["state"], 409)
+    else:
+        status_code = 200
+        try:
+            _track_run(test_svc, result.get("run_id", ""), result.get("profile", profile_path))
+        except Exception:      # the run has started; station bookkeeping must not turn it into an error
+            current_app.logger.warning("HIL run %s not recorded in the run registry",
+                                       result.get("run_id"), exc_info=True)
     return jsonify(result), status_code
 
 
-@bp.route("/api/profiles")
-def profiles():
-    return jsonify(sorted(p.as_posix() for p in pathlib.Path("data/profiles").glob("*.json")))
+# ── run registry: HIL runs finish on the service's thread ───────────────
+_PENDING: dict[str, str] = {}          # HIL run id -> run-registry id
+_LISTENING: set[int] = set()
+
+
+def _track_run(test_svc, hil_run_id: str, profile_path: str) -> None:
+    from pyontrust.gateway import context
+    from pyontrust.gateway.blueprints.station import runs
+
+    reg = runs()
+    _PENDING[hil_run_id] = reg.start("hil", "profile", context.actor(),
+                                     {"profile": profile_path, "hil_run_id": hil_run_id})
+    if id(test_svc) in _LISTENING:
+        return
+    _LISTENING.add(id(test_svc))
+
+    def _on_change(state, info) -> None:
+        value = getattr(state, "value", str(state)).lower()
+        if value not in ("finished", "error", "stopped"):
+            return
+        run_id = _PENDING.pop(str(info.get("run_id", "")), None)
+        if run_id:
+            reg.finish(run_id, "done" if value == "finished" else "error")
+
+    test_svc.on_state_change(_on_change)
 
 
 @bp.route("/api/stop", methods=["POST"])

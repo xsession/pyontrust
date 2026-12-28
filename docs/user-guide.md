@@ -22,10 +22,10 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
 | **HIL Dashboard** | `/hil/` | Runs a [test profile](test-profiles.md): choose the file, **▶ Start run**, **■ Stop**. Shows the state, the event log and the run history. |
 | **Lab Bench** | `/bench/` | Loads a [bench file](test-profiles.md#bench-files), connects its instruments and shows their state and the available instrument types. |
 | **CAN Bus** | `/can/` | Captures, sends, filters, decodes and exports CAN traffic. Includes CANopen tools (NMT, SDO read and write, object dictionary). |
-| **Thermal** | `/thermal/` | Takes thermal pictures and measurements with a thermal camera, tracks temperatures over time and keeps reports. |
-| **Microscopy** | `/micro/` | Focus stacking and depth from focus: a sharp picture and a height map from a series of pictures. |
-| **3D Scan** | `/scan3d/` | Depth, disparity and point clouds from stereo pictures. |
-| **Spectroscopy** | `/spec/` | A slit-image spectrometer: calibrated spectra and detection of emission lines. |
+| **Thermal** | `/thermal/` | Shows the thermal camera live. Click the picture for a point, drag for a rectangle; **Measure** tests these regions against their limits, **Track** records them over a long time. **History** keeps the reports. |
+| **Microscopy** | `/micro/` | Focus stacking and depth from focus: a sharp picture and a height map from a series of pictures. Phones and USB cameras run side by side. **The live view starts as soon as the page opens.** |
+| **3D Scan** | `/scan3d/` | Live depth, disparity and point clouds from two cameras side by side. **The live view starts as soon as the page opens.** |
+| **Spectroscopy** | `/spec/` | A slit-image spectrometer: calibrated spectra and detection of emission lines, from a camera, a photo or a simulated lamp. |
 | **Waveforms** | `/waveforms/` | Oscilloscope, spectrum analyser and signal generator for Digilent WaveForms hardware such as the Analog Discovery. |
 | **SDR** | `/sdr/` | HackRF One: live spectrum and waterfall, sweeps, IQ recordings, FM / AM reception. See [SDR](modules/sdr-hackrf.md). |
 
@@ -49,6 +49,7 @@ the tool after `#`, for example `http://127.0.0.1:5200/#hil`.
 |---|---|---|
 | **Artifacts** | `/artifacts/` | Lists the result folders of all runs. Search, list the files, download them, delete a run. |
 | **Configuration** | `/config/` | Edits the files of `data/profiles`, `data/benches` and `data/limits` in three tabs: **Profiles**, **Benches**, **Limits**. Each file opens in the **Visual editor**: a test profile as instruments, a timeline and step cards with their actions; a bench as instrument cards with settings and calibration; limits as a table per step. **JSON** shows the text that is saved; both views edit the same file. **✎ Edit…** on the HIL Dashboard and on Lab Bench opens the chosen file here. |
+| **Station** | `/station/` | Who works on which device, a self-test of every tool, the calibration dates of the instruments, the history of all runs, and the audit trail of every action. |
 
 ## HIL Dashboard in detail
 
@@ -107,9 +108,13 @@ HIL**, **Import HIL** and **Tutorial** (the reference of the blocks).
 
 !!! warning "Some blocks make their data up"
     Blocks such as the simulated power source, the waveform generator, the
-    PPK2 and AD3 meter blocks, the sleep and TX burst tests and the vision
-    blocks return invented data. A result that depends on one of them is
-    marked `simulated`.
+    sleep and TX burst tests and the vision blocks return invented data. A
+    result that depends on one of them is marked `simulated`. The PPK2 and AD3
+    meter blocks measure with the real instrument.
+
+!!! note "Shell and HTTP blocks are off"
+    They run commands on the lab PC, so they work only when the gateway was
+    started with `PYONTRUST_FLOWLAB_UNSAFE=1`.
 
 !!! warning "Save as HIL writes no limits"
     A profile saved from a diagram has no `limits`, so it gives no verdict.

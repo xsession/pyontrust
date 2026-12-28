@@ -23,6 +23,7 @@ Where to look for a message:
 | `Refused: origin '…' may not call the gateway` (status 403) | A web page of another site called the API. | Use the gateway's own pages, or name the origin in `PYONTRUST_CORS_ORIGINS`. |
 | `Refused: unknown host '…'` (status 403) | The gateway listens on this computer only and was called under another host name. | Open it as `http://127.0.0.1:<port>` or `http://localhost:<port>`, or name the host in `PYONTRUST_ALLOWED_HOSTS`. |
 | The page stays empty inside another application's frame | Framing is allowed only for named origins. | Name the origin in `PYONTRUST_EMBED_ORIGINS`. |
+| Another computer is asked for a token (status 401) | Only this computer may use the gateway without the station token. | Open the address once with `?token=<token>`; the token is in `~/.pyontrust/gateway_token` of the lab PC. |
 
 ## Starting a run
 
@@ -84,7 +85,7 @@ state `error`.
 | The run is `finished`, but there is no verdict | The profile has no `limits`. A run without limits has no verdict. |
 | Verdict `ERROR`, value empty | The metric is not measured: a misspelt metric name, or a step without samples (duration 0). |
 | Verdict `ERROR`, summary starts with `The test did not end: …` | The run broke off. A test that did not end has not passed, whatever was measured. |
-| The report says **Simulated, not measured** | An instrument was simulated. A profile without instruments also gets a simulated meter. |
+| The report says **Simulated, not measured** | An instrument was simulated. A profile without instruments also gets a simulated meter. To refuse all simulated instruments, set `PYONTRUST_ALLOW_SIMULATION=0`. |
 | `sleep_current` sometimes passes and sometimes fails | The sample's limit is exactly the average of the simulated meter. See [First steps](first-steps.md). |
 | A profile saved from FlowLab gives no verdict | **Save as HIL** writes no limits. Add them by hand. |
 

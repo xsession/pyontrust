@@ -581,8 +581,8 @@ class TestSdrPage(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn(b"HackRF One", page.data)
         page.close()
-        shell = (SRC_DIR / "pyontrust/gateway/web/shell/index.html").read_text(encoding="utf-8")
-        self.assertIn('href="/sdr/"', shell)
+        from pyontrust.gateway import tools
+        self.assertIn('href="/sdr/"', tools.render_nav())
 
     def test_live_view_record_listen_and_sweep_on_the_simulated_band(self):
         settings = {"source": "simulated", "freq_mhz": 100, "sample_rate_msps": 2, "fft_size": 1024}

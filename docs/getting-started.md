@@ -63,6 +63,10 @@ docker compose up --build -d
 docker compose logs -f lab-bench
 ```
 
+Callers from outside the container need the station token. Set
+`PYONTRUST_TOKEN` for the container, and open
+`http://localhost:5200/?token=<token>` once; the browser remembers it.
+
 The compose file mounts `./artifacts` for result storage and passes the USB
 device bus through so instrument drivers (Digilent, PCAN, Seek Thermal, …)
 work inside the container. For cameras add `/dev/video*` to the `devices:`

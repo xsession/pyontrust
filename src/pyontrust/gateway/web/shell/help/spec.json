@@ -5,11 +5,12 @@
   "sections": {
     "Source & processing parameters": "Where the slit image comes from, which wavelengths it spans and how the spectrum is smoothed.",
     "Spectrum": "The intensity over wavelength of the last run, with the found lines marked; it can be saved as CSV.",
-    "Detected lines": "Each found line beside the nearest known line of the chosen lamp, and whether it is close enough to be it."
+    "Detected lines": "Each found line beside the nearest known line of the chosen lamp, and whether it is close enough to be it.",
+    "Live slit view": "What the chosen camera sees; the green band is the part of the picture that is read as the slit."
   },
   "fields": {
     "sp-source": {
-      "help": "Where the slit image comes from: a simulated lamp needs no hardware; a file is your own photo of the spectrum a grating throws.",
+      "help": "Where the slit image comes from: a camera that looks at the slit, your own photo of the spectrum, or a simulated lamp, which needs no hardware.",
       "advanced": false
     },
     "sp-file": {
@@ -17,7 +18,7 @@
       "advanced": false
     },
     "sp-lamp": {
-      "help": "Simulated: the lamp that shines. Slit image: the lamp whose known lines the found lines are compared with.",
+      "help": "Simulated: the lamp that shines. Camera or slit image: the lamp whose known lines the found lines are compared with.",
       "advanced": false
     },
     "sp-nm-min": {
@@ -42,6 +43,18 @@
     },
     "sp-seed": {
       "help": "Start value of the random line heights, widths and noise of the simulated lamp. The same seed gives the same image.",
+      "advanced": true
+    },
+    "sp-band0": {
+      "help": "Upper edge of the slit in the camera picture, in percent of its height. The band should hold only the slit.",
+      "advanced": false
+    },
+    "sp-band1": {
+      "help": "Lower edge of the slit in the camera picture, in percent of its height; at least two rows below the upper edge.",
+      "advanced": false
+    },
+    "sp-still": {
+      "help": "A live frame is fast; a full-resolution still takes longer and shows finer lines.",
       "advanced": true
     }
   }

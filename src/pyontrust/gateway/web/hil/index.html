@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>HIL Dashboard</title>
-  <link rel="stylesheet" href="/static/shell/shell.css">
+  <link rel="stylesheet" href="/static/shell/tokens.css">
+  <link rel="stylesheet" href="/static/shell/components.css">
   <link rel="stylesheet" href="/static/shell/ui-foundation.css">
   <style>
     * { box-sizing: border-box; }
@@ -91,7 +92,7 @@
   <section class="controls-bar" aria-label="Run controls">
     <div class="hil-identity">
       <p class="eyebrow">Execution</p>
-      <h1>HIL Dashboard</h1>
+      <h1 data-page-title>HIL Dashboard</h1>
     </div>
     <div class="profile-field">
       <label for="profile-input">Test profile</label>
@@ -185,7 +186,8 @@
       profileAbout.innerHTML = parts.join(' · ');
     } catch { /* the description is a help, not a need */ }
   }
-  fetch('/hil/api/profiles').then(r => r.json()).then(names => {
+  fetch('/hil/api/profiles').then(r => r.json()).then(({profiles}) => {                  // the default profile is the first
+    const names = profiles.map(profile => profile.path);
     document.getElementById('profile-list').replaceChildren(...names.map(name => new Option(stem(name), name)));
     const kept = localStorage.getItem('pyontrust.hil.profile');
     if (!profileInput.value) profileInput.value = names.includes(kept) ? kept : names.find(name => !stem(name).startsWith('_')) || '';

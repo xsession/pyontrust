@@ -1,7 +1,7 @@
 """Flask gateway — unified application factory.
 
-Assembles all Blueprints (HIL, CSV Plotter, Pin Config, SDR, Waveforms,
-Lab-Bench, Artifacts) under one Flask app with a shared app-shell.
+Assembles every tool declared in :mod:`pyontrust.gateway.tools` (the single
+source of truth for tools) under one Flask app with a shared app-shell.
 
 Run standalone::
 
@@ -32,6 +32,8 @@ except ModuleNotFoundError:                                 # the gateway's own 
     from flask import Blueprint, Flask, jsonify
 from flask.json.provider import DefaultJSONProvider
 from markupsafe import escape
+
+from pyontrust.gateway import tools as tool_registry
 
 logger = logging.getLogger("pyontrust.gateway")
 
@@ -83,14 +85,9 @@ class SafeJSONProvider(DefaultJSONProvider):
 
 # ── Pages ───────────────────────────────────────────────────────────────
 
-# module in pyontrust.gateway.blueprints, where it is served
+# module in pyontrust.gateway.blueprints, where it is served: the shell (/ and /static/shell/), then every tool of the registry
 BLUEPRINTS: tuple[tuple[str, str | None], ...] = (
-    ("shell", None),                                           # serves / and /static/shell/
-    ("diagnostic", "/diag"), ("hil", "/hil"), ("csv_plotter", "/csv"), ("bench", "/bench"), ("artifacts", "/artifacts"),
-    ("config", "/config"), ("flowlab", "/flowlab"), ("can_diag", "/can"), ("thermal_measurement", "/thermal"),
-    ("microscopy", "/micro"), ("scan3d", "/scan3d"), ("spectroscopy", "/spec"), ("ifdoc", "/ifdoc"),
-    ("waveforms", "/waveforms"), ("sdr", "/sdr"),
-)
+    ("shell", None), *((tool.module, f"/{tool.id}") for tool in tool_registry.TOOLS))
 
 
 # The optional package a tool cannot work without, where its page itself loads without it
@@ -111,7 +108,8 @@ def _missing_page(module: str, package: str) -> Blueprint:
         return (f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Not installed</title>
-<link rel="stylesheet" href="/static/shell/shell.css"><link rel="stylesheet" href="/static/shell/ui-foundation.css">
+<link rel="stylesheet" href="/static/shell/tokens.css"><link rel="stylesheet" href="/static/shell/components.css">
+<link rel="stylesheet" href="/static/shell/ui-foundation.css">
 <link rel="stylesheet" href="/static/shell/host-theme.css"><script src="/static/shell/host-theme.js"></script></head>
 <body><main class="empty-state" style="margin:24px;min-height:220px">
 <div><h1 style="margin:0 0 8px;font-size:15px;color:var(--fg)">{escape(text)}.</h1>
@@ -198,13 +196,15 @@ def create_app(
     app.extensions["log_service"] = LogService()
     app.extensions["artifact_service"] = ArtifactService(root=artifacts_root)
     app.extensions["bench_service"] = BenchService(bench_path=bench_path)
+    # default bench (data/benches/default.json or PYONTRUST_BENCH) — only parsed, instruments open on Connect
+    app.extensions["bench_service"].load()
     app.extensions["config_service"] = ConfigService(base_dir="data")
 
     # Ensure default event channels exist
     app.extensions["log_service"].ensure_channels()
     app.extensions["test_service"].on_telemetry = _live_run(app.extensions["log_service"])
 
-    # ── Register built-in Blueprints ────────────────────────────────
+    # ── Register built-in Blueprints (from the tool registry) ───────
     app.extensions["unavailable"] = {}
     for module, prefix in BLUEPRINTS:
         try:
@@ -273,6 +273,22 @@ def create_app(
 
         return deps.report()
 
+    @app.route("/api/tools")
+    def tools_index():
+        """The tool registry (navigation, titles, URLs) as JSON."""
+        return {"default": tool_registry.DEFAULT_TOOL,
+                "groups": [{"id": k, "title": t} for k, t in tool_registry.GROUPS],
+                "tools": [t.to_dict() for t in tool_registry.TOOLS]}
+
+    @app.route("/api/activity")
+    def tools_activity():
+        """Busy tools right now: ``{tool_id: {state, label}}`` (idle tools omitted)."""
+        from pyontrust.gateway import context
+
+        a = context.actor()
+        return {"activity": tool_registry.activity(), "version": _get_version(),
+                "session": {"operator": a["operator"], "dut": a["dut"], "station": a["station"]}}
+
     logger.info("Gateway app created — %d blueprints registered", len(app.blueprints))
     return app
 
@@ -291,7 +307,7 @@ def main() -> None:
     """CLI entry point: ``python -m pyontrust.gateway.app``."""
     import argparse
 
-    from pyontrust.gateway.middleware import LOOPBACK
+    from pyontrust.gateway.security import LOOPBACK
 
     parser = argparse.ArgumentParser(description="pyontrust gateway server")
     parser.add_argument("--host", default="127.0.0.1")
@@ -319,7 +335,46 @@ def main() -> None:
         bench_path=args.bench,
         extra_config={"LOCAL_ONLY": args.host in LOOPBACK},
     )
-    app.run(host=args.host, port=args.port, debug=args.debug)
+    serve(app, host=args.host, port=args.port, debug=args.debug)
+
+
+def serve(app: Flask, host: str = "127.0.0.1", port: int = 5200, debug: bool = False) -> None:
+    """Run the gateway: waitress (production) unless ``debug``.
+
+    Live MJPEG streams each hold a worker thread for their whole lifetime,
+    so the pool is sized well above the number of concurrent viewers
+    (``PYONTRUST_THREADS``, default 48).
+    """
+    import ipaddress
+
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = host == "localhost"
+    if not loopback:
+        from pyontrust.gateway.security import load_token, token_path
+
+        token = load_token()
+        logger.warning("Gateway reachable from the network on %s:%s — remote clients need the "
+                       "station token (%s). One-time login link: http://<this-pc>:%s/?token=%s",
+                       host, port, "PYONTRUST_TOKEN" if os.environ.get("PYONTRUST_TOKEN") else token_path(),
+                       port, token)
+
+    if debug:
+        logger.warning("Debug mode: Flask development server (not for production use)")
+        app.run(host=host, port=port, debug=True, threaded=True)
+        return
+    try:
+        from waitress import serve as waitress_serve
+    except ImportError:
+        logger.warning("waitress not installed — falling back to the Flask development server "
+                       "(pip install 'pyontrust[gui]')")
+        app.run(host=host, port=port, threaded=True)
+        return
+    threads = int(os.environ.get("PYONTRUST_THREADS", "48"))
+    logger.info("pyontrust gateway on http://%s:%s (waitress, %d threads)", host, port, threads)
+    waitress_serve(app, host=host, port=port, threads=threads, ident="pyontrust",
+                   channel_timeout=300, connection_limit=200, clear_untrusted_proxy_headers=True)
 
 
 if __name__ == "__main__":
