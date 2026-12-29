@@ -412,10 +412,34 @@
       try { sessionStorage.removeItem(PREF + 'reveal'); frame.contentWindow.pyontrustGuide?.show(show || {}); } catch { /* the page is still loading */ }
     };
 
-    // narrow tool list (icons only), kept between visits
-    const rail = h('button', { type: 'button', class: 'icon-button ug-ui ug-rail', title: 'Narrow or wide tool list', 'aria-label': 'Narrow or wide tool list', onclick: () => { const on = !document.body.classList.contains('ug-rail-on'); document.body.classList.toggle('ug-rail-on', on); keep('rail', on ? '1' : '0'); } }, '⇤');
-    document.querySelector('.brand-row')?.append(rail);
-    document.body.classList.toggle('ug-rail-on', pref('rail', '0') === '1');
+    // the tool list: icons and names, or icons only; its right edge gives it any width. Kept between visits
+    const SYMBOL = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM9 4v16M13 9l3 3-3 3"/></svg>';
+    const side = document.getElementById('app-sidebar'), rail = h('button', { type: 'button', class: 'ug-ui ug-rail' });
+    const edge = h('div', { class: 'ug-ui ug-rail-edge', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': 'Width of the tool list', title: 'Drag to resize. Double click: usual width' });
+    let railWidth = Number(pref('railWidth', '0')) || 0;
+    const setRail = (on, save = true) => {
+      document.body.classList.toggle('ug-rail-on', on);
+      if (railWidth && !on) document.body.style.setProperty('--sidebar-w', `${railWidth}px`); else document.body.style.removeProperty('--sidebar-w');
+      rail.title = on ? 'Show the names of the tools' : 'Show only the icons';
+      rail.setAttribute('aria-label', rail.title);
+      rail.setAttribute('aria-expanded', String(!on));
+      if (save) { keep('rail', on ? '1' : '0'); keep('railWidth', String(railWidth)); }
+    };
+    const resizeRail = px => { if (px >= 110) railWidth = Math.min(320, Math.round(px)); setRail(px < 110); };
+    rail.innerHTML = SYMBOL + '<span>Collapse</span>';
+    rail.onclick = () => setRail(!document.body.classList.contains('ug-rail-on'));
+    edge.onpointerdown = event => { event.preventDefault(); edge.setPointerCapture(event.pointerId); };
+    edge.onpointermove = event => { if (edge.hasPointerCapture(event.pointerId)) resizeRail(event.clientX - side.getBoundingClientRect().left); };
+    edge.ondblclick = () => { railWidth = 0; setRail(false); };
+    edge.onkeydown = event => {
+      const by = { ArrowLeft: -10, ArrowRight: 10 }[event.key];
+      if (!by) return;
+      event.preventDefault();
+      resizeRail(document.body.classList.contains('ug-rail-on') && by > 0 ? 110 : side.getBoundingClientRect().width + by);
+    };
+    side?.querySelector('.tool-nav')?.before(rail);
+    side?.append(edge);
+    setRail(pref('rail', '0') === '1', false);
 
     // the launcher and the palette share one overlay
     let overlay = null, index = null;

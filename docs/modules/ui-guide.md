@@ -10,7 +10,7 @@ have to do anything to have it.
 |---|---|
 | see every tool with what it is for | **▦ All tools** in the header: cards by kind of work, the recently used first |
 | go straight to a tool, a tab or a setting | **Search**, or ++ctrl+k++, and type a few words: *warm up*, *bitrate*, *export* |
-| have more room for the tool | **⇤** at the top of the tool list makes it a strip of icons |
+| have more room for the tool | **Collapse** at the top of the tool list makes it a strip of icons; its right edge can be dragged to any width |
 
 Choosing a setting in the search opens its tool and its tab, unfolds the advanced settings if it is one of them, and
 marks the field.
