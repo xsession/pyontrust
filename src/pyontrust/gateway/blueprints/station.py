@@ -86,17 +86,28 @@ def index() -> Response:
     return bp.send_static_file("index.html")
 
 
-def _readiness(selftest: dict[str, Any] | None = None) -> dict[str, Any]:
-    reasons = []
+def readiness_now(selftest: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Whether the station can work, from the calendar of the instruments and the last self-test.
+
+    ``state`` is ``ready``, ``not_ready`` or ``unchecked`` (nothing speaks against it, but no self-test has run since
+    the gateway started). No hardware is touched.
+    """
+    from pyontrust.gateway import selftests
+
+    selftest = selftest or selftests.last()
+    reasons, warnings = [], []
     for it in instruments().list():
         if it["status"] == "overdue":
             reasons.append(f"{it['name']}: calibration overdue since {it['cal_due']}")
     if selftest:
         for tool, res in selftest["results"].items():
             for c in res["checks"]:
-                if c["status"] == "fail":
-                    reasons.append(f"{tool}: {c['name']} — {c['detail']}")
-    return {"ready": not reasons, "reasons": reasons}
+                if c["name"] == "Instrument calibration":
+                    continue                                   # said above, as it is now
+                if c["status"] in ("fail", "warn"):
+                    (reasons if c["status"] == "fail" else warnings).append(f"{tool}: {c['name']} — {c['detail']}")
+    return {"ready": not reasons, "state": "not_ready" if reasons else "ready" if selftest else "unchecked",
+            "reasons": reasons, "warnings": warnings, "checked_at": selftest["checked_at"] if selftest else None}
 
 
 @bp.route("/api/overview")
@@ -105,7 +116,7 @@ def overview() -> Response:
     return jsonify({"ok": True, "station": context.station_config(),
                     "session": {"operator": a["operator"], "dut": a["dut"]},
                     "instruments": instruments().summary(),
-                    "readiness": _readiness()})
+                    "readiness": readiness_now()})
 
 
 @bp.route("/api/session", methods=["GET", "POST"])
@@ -151,7 +162,7 @@ def selftest() -> Response:
 def readiness() -> Response:
     from pyontrust.gateway.selftests import run_all
 
-    return jsonify({"ok": True, **_readiness(run_all())})
+    return jsonify({"ok": True, **readiness_now(run_all())})
 
 
 # ── instruments ─────────────────────────────────────────────────────────

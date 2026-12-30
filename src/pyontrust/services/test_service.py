@@ -48,7 +48,9 @@ def list_profiles() -> list[dict[str, Any]]:
                 continue
             if not isinstance(raw, dict):
                 continue
-            out.append({"name": f.stem, "path": str(f), "title": raw.get("name", f.stem),
+            named = raw.get("instruments")
+            out.append({"instruments": [str(i.get("type", "")) for i in named.values() if isinstance(i, dict)] if isinstance(named, dict) else [],
+                        "limits": bool(raw.get("limits")), "name": f.stem, "path": str(f), "title": raw.get("name", f.stem),
                         "description": raw.get("description", ""), "default": f.stem == DEFAULT_PROFILE,
                         "steps": len(raw.get("steps") or [a for a in raw.get("actions") or [] if a.get("type") == "run"])})
     out.sort(key=lambda d: (not d["default"], d["name"].startswith("_"), d["name"]))
@@ -208,7 +210,8 @@ class TestService:
                     if len(self._history) > self._max_history:
                         self._history = self._history[-self._max_history:]
                     self._current_profile = None
-                self._fire_state_change(record.state, {"run_id": run_id})
+                self._fire_state_change(record.state, {"run_id": run_id, "error": record.error,
+                                                       "artifacts_dir": record.artifacts_dir})
 
         t = threading.Thread(target=_worker, name=f"test-{run_id}", daemon=True)
         with self._lock:
@@ -264,7 +267,8 @@ class TestService:
                     self._state = record.state
                     self._history.append(record)
                     self._current_profile = None
-                self._fire_state_change(record.state, {"run_id": run_id})
+                self._fire_state_change(record.state, {"run_id": run_id, "error": record.error,
+                                                       "artifacts_dir": record.artifacts_dir})
 
         t = threading.Thread(target=_worker, name=f"test-{run_id}", daemon=True)
         with self._lock:

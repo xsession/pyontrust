@@ -34,6 +34,7 @@ class Tool:
     web_dir: str            # folder under gateway/web holding index.html
     activity: str | None = None   # "module:function" -> {"state", "label"} | None
     selftest: str | None = None   # "module:function" -> [{"name", "status", "detail"}]
+    task: str = ""                # what somebody wants who needs it: the entry on the Home page
 
     @property
     def module(self) -> str:
@@ -52,74 +53,87 @@ class Tool:
         return d
 
 
+# The order of the work: get the station ready, measure by hand, automate, look at what came out.
 GROUPS: list[tuple[str, str]] = [
-    ("operate", "Operate"),
-    ("analyse", "Analyse & design"),
-    ("manage", "Manage"),
+    ("home", ""),
+    ("prepare", "Prepare"),
+    ("measure", "Measure"),
+    ("test", "Automate tests"),
+    ("results", "Results"),
 ]
 
 _BP = "pyontrust.gateway.blueprints"
 
 TOOLS: list[Tool] = [
+    Tool("home", "Home", "Home", "⌂",
+         "Is the station ready, what is running, what came out last, and where to go next",
+         "home", f"{_BP}.home:bp", "home"),
+    # ── prepare ─────────────────────────────────────────────────────
     Tool("diag", "Hardware Diagnostic", "Diagnostic", "⌁",
-         "Inspect sensors, interfaces, and generated diagnostic reports",
-         "operate", f"{_BP}.diagnostic:bp", "diagnostic"),
-    Tool("hil", "HIL Dashboard", "HIL Dashboard", "◉",
-         "Run and monitor hardware-in-the-loop profiles",
-         "operate", f"{_BP}.hil:bp", "hil", activity="pyontrust.gateway.tools:hil_activity",
-         selftest="pyontrust.gateway.selftests:hil"),
+         "Find the instruments, sensors and phones that are plugged in, and test them",
+         "prepare", f"{_BP}.diagnostic:bp", "diagnostic", task="See what is plugged in"),
     Tool("bench", "Lab Bench", "Lab Bench", "▦",
-         "Configure and operate connected lab equipment",
-         "operate", f"{_BP}.bench:bp", "bench"),
+         "Load a set of instruments, connect them and see their state",
+         "prepare", f"{_BP}.bench:bp", "bench", task="Check that my instruments connect"),
+    Tool("station", "Station", "Station", "🛡",
+         "Self-test, operator and device, calibration dates, run history and audit trail",
+         "prepare", f"{_BP}.station:bp", "station", task="Check calibration and records",
+         activity="pyontrust.gateway.tools:station_activity"),
+    # ── measure ─────────────────────────────────────────────────────
+    Tool("waveforms", "Oscilloscope & generator", "Oscilloscope", "∿",
+         "Voltage over time, its spectrum, and a signal generator, with a Digilent Analog Discovery (WaveForms)",
+         "measure", f"{_BP}.waveforms:bp", "waveforms", task="Look at a voltage, or put out a signal",
+         activity="pyontrust.gateway.tools:waveforms_activity",
+         selftest="pyontrust.gateway.selftests:waveforms"),
     Tool("can", "CAN Bus", "CAN Bus", "⇄",
-         "Capture, transmit, decode, and replay CAN traffic",
-         "operate", f"{_BP}.can_diag:bp", "can", activity="pyontrust.gateway.tools:can_activity",
+         "Capture, send, decode and replay CAN traffic",
+         "measure", f"{_BP}.can_diag:bp", "can", task="Watch or send CAN frames",
+         activity="pyontrust.gateway.tools:can_activity",
          selftest="pyontrust.gateway.selftests:can"),
+    Tool("ifdoc", "Device registers", "Device registers", "≡",
+         "Read and write a device's registers over CANopen, UART, RS-485, TCP, I²C or SPI (Interfaces)",
+         "measure", f"{_BP}.ifdoc:bp", "ifdoc", task="Read or write a device's registers"),
+    Tool("sdr", "SDR — HackRF One", "SDR", "📡",
+         "Live radio spectrum and waterfall, sweeps, IQ recordings and FM / AM reception with a HackRF One",
+         "measure", f"{_BP}.sdr:bp", "sdr", task="Look at radio signals"),
     Tool("thermal", "Thermal", "Thermal", "♨",
-         "Live thermal image, regions, measurements and long-term tracking",
-         "operate", f"{_BP}.thermal_measurement:bp", "thermal",
+         "Live thermal image, regions with limits, measurements and long-term tracking",
+         "measure", f"{_BP}.thermal_measurement:bp", "thermal", task="Find out where a board gets hot",
          activity="pyontrust.gateway.tools:thermal_activity",
          selftest="pyontrust.gateway.selftests:thermal"),
     Tool("micro", "Microscopy", "Microscopy", "🔬",
          "Focus stacking, depth-from-focus, and surface height maps",
-         "operate", f"{_BP}.microscopy:bp", "micro",
+         "measure", f"{_BP}.microscopy:bp", "micro", task="Look at a small part, sharp all over",
          selftest="pyontrust.gateway.selftests:micro"),
     Tool("scan3d", "3D Scan", "3D Scan", "⬡",
-         "Stereo depth, disparity, and point-cloud analysis",
-         "operate", f"{_BP}.scan3d:bp", "scan3d"),
+         "Depth, disparity and point clouds from two cameras",
+         "measure", f"{_BP}.scan3d:bp", "scan3d", task="Get the shape of a part"),
     Tool("spec", "Spectroscopy", "Spectroscopy", "🌈",
          "Slit-image spectrometer: calibrated spectra and emission-line detection",
-         "operate", f"{_BP}.spectroscopy:bp", "spec"),
-    Tool("waveforms", "Waveforms", "Waveforms", "∿",
-         "Oscilloscope, spectrum analyzer and signal generator over Digilent WaveForms hardware",
-         "operate", f"{_BP}.waveforms:bp", "waveforms",
-         selftest="pyontrust.gateway.selftests:waveforms"),
-    Tool("sdr", "SDR — HackRF One", "SDR", "📡",
-         "Live spectrum and waterfall, sweeps, IQ recordings and FM / AM reception with a HackRF One",
-         "operate", f"{_BP}.sdr:bp", "sdr"),
-    Tool("csv", "CSV Plotter", "CSV Plotter", "📈",
-         "Explore, compare, and export recorded signals",
-         "analyse", f"{_BP}.csv_plotter:bp", "csv"),
-    Tool("flowlab", "FlowLab", "FlowLab", "◇",
-         "Build executable test workflows as connected blocks",
-         "analyse", f"{_BP}.flowlab:bp", "flowlab",
-         selftest="pyontrust.gateway.selftests:flowlab"),
-    Tool("ifdoc", "Interface Documentation", "Interfaces", "≡",
-         "Browse registers, messages, and interface contracts",
-         "analyse", f"{_BP}.ifdoc:bp", "ifdoc"),
-    Tool("artifacts", "Artifacts", "Artifacts", "▣",
-         "Search, inspect, download, and remove test run artifacts",
-         "manage", f"{_BP}.artifacts:bp", "artifacts"),
+         "measure", f"{_BP}.spectroscopy:bp", "spec", task="Measure the colours of a light"),
+    # ── automate ────────────────────────────────────────────────────
+    Tool("hil", "HIL Dashboard", "HIL Dashboard", "◉",
+         "Run a test profile on the hardware, watch it live, get PASS or FAIL",
+         "test", f"{_BP}.hil:bp", "hil", task="Run a test and get PASS or FAIL",
+         activity="pyontrust.gateway.tools:hil_activity",
+         selftest="pyontrust.gateway.selftests:hil"),
     Tool("config", "Configuration", "Configuration", "⚙",
-         "Manage profiles, benches, and reusable limit sets",
-         "manage", f"{_BP}.config:bp", "config"),
-    Tool("station", "Station", "Station", "🛡",
-         "Station health, operator & DUT, instrument calibration, run history, audit trail",
-         "manage", f"{_BP}.station:bp", "station",
-         activity="pyontrust.gateway.tools:station_activity"),
+         "Edit the test profiles, their limits and the benches",
+         "test", f"{_BP}.config:bp", "config", task="Change a test's steps or limits"),
+    Tool("flowlab", "FlowLab", "FlowLab", "◇",
+         "Build a test from connected blocks, and run or export it",
+         "test", f"{_BP}.flowlab:bp", "flowlab", task="Build a test from blocks",
+         selftest="pyontrust.gateway.selftests:flowlab"),
+    # ── results ─────────────────────────────────────────────────────
+    Tool("artifacts", "Test results", "Test results", "▣",
+         "Every test run with its verdict, trace, report and files (Artifacts)",
+         "results", f"{_BP}.artifacts:bp", "artifacts", task="Open the files of a test run"),
+    Tool("csv", "CSV Plotter", "CSV Plotter", "📈",
+         "Plot, compare, measure and export recorded signals",
+         "results", f"{_BP}.csv_plotter:bp", "csv", task="Plot a recording"),
 ]
 
-DEFAULT_TOOL = "diag"
+DEFAULT_TOOL = "home"            # touches no hardware, unlike Diagnostic, which looks at every instrument
 
 
 def get(tool_id: str) -> Tool:
@@ -188,6 +202,17 @@ def thermal_activity() -> dict[str, str] | None:
     return None
 
 
+def waveforms_activity() -> dict[str, str] | None:
+    """A generator output that is on drives somebody's board: it is shown wherever one is."""
+    import sys
+
+    wf = sys.modules.get(f"{_BP}.waveforms")
+    on = wf.generating() if wf else {}
+    if on:
+        return {"state": "running", "label": f"Generator output on ({sum(map(len, on.values()))})"}
+    return None
+
+
 def station_activity() -> dict[str, str] | None:
     """Overdue calibration is a station-level problem: flag it in the nav."""
     from pyontrust.gateway.blueprints.station import instruments
@@ -220,7 +245,8 @@ def render_nav(active: str = DEFAULT_TOOL) -> str:
         tools = [t for t in TOOLS if t.group == key]
         if not tools:
             continue
-        parts.append(f'<p class="nav-heading">{html.escape(heading)}</p>')
+        if heading:
+            parts.append(f'<p class="nav-heading">{html.escape(heading)}</p>')
         for t in tools:
             current = ' class="active" aria-current="page"' if t.id == active else ""
             parts.append(
@@ -238,6 +264,7 @@ def render_shell(template: str) -> str:
     default = get(DEFAULT_TOOL)
     return (template
             .replace("{{NAV}}", render_nav(DEFAULT_TOOL))
+            .replace("{{DEFAULT_ID}}", default.id)
             .replace("{{DEFAULT_URL}}", default.url)
             .replace("{{DEFAULT_TITLE}}", html.escape(default.title))
             .replace("{{DEFAULT_DESCRIPTION}}", html.escape(default.description)))

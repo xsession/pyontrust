@@ -192,8 +192,8 @@ canvas.scope.near-level { cursor: ns-resize; }
           <input id="gen-offset" type="number" step="0.05" min="-5" max="5" value="0"></div>
       </div>
       <div class="btn-bar">
-        <button class="btn btn-primary" id="gen-apply">Apply</button>
-        <button class="btn btn-danger" id="gen-stop">Stop output</button>
+        <button class="btn btn-primary" id="gen-apply">Start output</button>
+        <button class="btn btn-danger" id="gen-stop" disabled title="No output is on">Stop output</button>
         <span style="font-size:11px;color:var(--fg-dim);margin-left:auto;" id="gen-state"></span>
       </div>
     </div>
@@ -525,18 +525,29 @@ function gateGenerator(dev) {
     $("gen-body").style.display = "none";
     const note = $("gen-disabled");
     note.style.display = "";
-    note.textContent = (dev ? dev.name : "No device") + " has no analog outputs — signal generation is not available on this hardware. Connect an Analog Discovery 2 to use the generator.";
+    note.textContent = (dev ? dev.name : "No device") + " has no generator output.";
   } else {
     $("gen-body").style.display = "";
     $("gen-disabled").style.display = "none";
   }
 }
 
+/** Whether W1 puts out a signal: said beside the buttons, and the button that starts it then changes it. */
+function showGenerator(on) {
+  $("gen-state").textContent = on ? "● W1 is on" : "W1 is off";
+  $("gen-apply").textContent = on ? "Apply change" : "Start output";
+  $("gen-stop").disabled = !on;
+  $("gen-stop").title = on ? "Switch W1 off" : "No output is on";
+}
+async function readGenerator() {
+  try { const state = await api("/api/state"); showGenerator((state.generating[String(deviceIndex())] || []).includes(0)); } catch { /* the next press tells */ }
+}
+
 async function genCall(path, extra) {
   const body = Object.assign({ device_index: deviceIndex(), channel: 0 }, extra || {});
   try {
     const data = await api("/api/gen" + path, body);
-    $("gen-state").textContent = data.started ? "output running (CH1)" : "configured — press Apply then start";
+    if (data.started !== undefined && path !== "/configure") showGenerator(data.started);
     return true;
   } catch (e) { msg(e.message, true); return false; }
 }
@@ -570,13 +581,13 @@ async function init() {
     sel.append(demo());
     const dev = DEVICES[0];
     $("device-sub").textContent = dev.name + " · serial " + dev.serial + " — oscilloscope, spectrum analyzer" + (dev.has_analog_out ? ", signal generator" : "") + " over libdwf";
-    gateGenerator(dev);
+    gateGenerator(dev); readGenerator();
     setPill("done", DEVICES.length + " device(s)");
     // Nothing is measured until Run or Single is pressed: opening the page must not touch the device.
     msg("Press Single for one capture, or Run to keep capturing.");
     sel.addEventListener("change", () => {
       const chosen = DEVICES.find(d => d.index === deviceIndex());
-      if (chosen) { $("device-sub").textContent = chosen.name + " · serial " + chosen.serial; gateGenerator(chosen); stopContinuous(); }
+      if (chosen) { $("device-sub").textContent = chosen.name + " · serial " + chosen.serial; gateGenerator(chosen); readGenerator(); stopContinuous(); }
     });
   } catch (e) {
     setPill("error", "error"); msg(e.message, true);
@@ -596,7 +607,7 @@ $("gen-apply").addEventListener("click", async () => {
   });
   if (ok) await genCall("/start", {});
 });
-$("gen-stop").addEventListener("click", () => genCall("/stop", {}).then(ok => { if (ok) $("gen-state").textContent = "output stopped"; }));
+$("gen-stop").addEventListener("click", () => genCall("/stop", {}));
 
 showBadges();
 init();

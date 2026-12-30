@@ -1,0 +1,43 @@
+/* Home: the way of a test in four steps, the last runs, and the tools by what they are for. */
+.home { max-width: 1360px; margin: 0 auto; padding: var(--space-4); }
+.home a { color: var(--info); font-size: var(--text-sm); }
+.home a.btn-primary { color: var(--bg); } .home a.btn:not(.btn-primary) { color: var(--text); }
+.running { margin: 0 0 var(--space-3); padding: 9px 14px; border: 1px solid var(--warn); border-radius: var(--radius); font-size: var(--text-md); }
+.running a { margin-right: var(--space-4); }
+
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps > li { counter-increment: step; display: flex; flex-direction: column; min-width: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-raised); }
+.steps h3 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+.steps h3::before { content: counter(step); display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 50%; background: var(--border); color: var(--text); font-size: var(--text-xs); }
+.steps > li[data-state="done"] h3::before { content: "✓"; background: var(--ok); color: var(--bg); }
+.steps > li[data-state="problem"] h3::before { content: "!"; background: var(--danger); color: var(--bg); }
+.steps label { display: block; margin: 6px 0 3px; color: var(--text-dim); font-size: var(--text-xs); }
+.steps input, .steps select { width: 100%; background: var(--bg); }
+.step-state { margin: 0; font-size: var(--text-lg); font-weight: 650; }
+.step-state.ok { color: var(--ok); } .step-state.bad { color: var(--danger); }
+.step-note { margin: 6px 0 0; color: var(--text-dim); font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.step-list { margin: 6px 0 0; padding-left: 16px; font-size: var(--text-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.step-list:empty { display: none; }
+.step-list .warn { color: var(--text-dim); }
+.step-foot { display: flex; align-items: center; gap: var(--space-3); margin-top: auto; padding-top: var(--space-3); font-size: var(--text-sm); }
+.home .btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+.home-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--space-3); align-items: start; }
+#runs { overflow-x: auto; }
+#runs td { vertical-align: top; }
+#runs td:nth-child(3), #runs td:last-child { white-space: nowrap; }
+.run-note { display: block; color: var(--text-dim); font-size: var(--text-xs); }
+.outcome { white-space: nowrap; font-weight: 700; }
+.outcome.pass { color: var(--ok); } .outcome.fail, .outcome.error { color: var(--danger); } .outcome.aborted, .outcome.running { color: var(--warn); }
+.home-empty { margin: 0; padding: var(--space-3) 0; color: var(--text-dim); font-size: var(--text-md); }
+
+.task-group { margin: 0 0 var(--space-3); }
+.task-group h3 { margin: 0 0 4px; color: var(--text-dim); font-size: var(--text-sm); }
+.task-group ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2px 8px; margin: 0; padding: 0; list-style: none; }
+.home a.task { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 8px; padding: 6px 8px; border-radius: var(--radius); color: var(--text); text-decoration: none; font-size: var(--text-md); }
+.home a.task:hover { background: var(--surface-raised); }
+.task .task-icon { grid-row: span 2; color: var(--info); font-size: 17px; text-align: center; }
+.task small { color: var(--text-dim); font-size: var(--text-xs); }
+
+@media (max-width: 1100px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .home-columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .steps { grid-template-columns: minmax(0, 1fr); } .home { padding: var(--space-2); } }

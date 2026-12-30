@@ -38,9 +38,11 @@ document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', (
 async function loadHeader() {
   const d = await api('overview');
   const b = $('ready-banner');
-  b.className = `ready-banner ${d.readiness.ready ? 'ready' : 'not-ready'}`;
-  b.textContent = d.readiness.ready ? '✓ Station ready' : `✕ Not ready — ${d.readiness.reasons.length} issue(s)`;
-  b.title = d.readiness.reasons.join('\n');
+  const r = d.readiness, notes = r.warnings.length;
+  b.className = `ready-banner ${{ ready: 'ready', not_ready: 'not-ready', unchecked: '' }[r.state]}`;
+  b.textContent = r.state === 'ready' ? `✓ Station ready${notes ? ` · ${notes} note${notes > 1 ? 's' : ''}` : ''}`
+    : r.state === 'unchecked' ? 'Not checked yet' : `✕ Not ready — ${r.reasons.length} issue${r.reasons.length > 1 ? 's' : ''}`;
+  b.title = [...r.reasons, ...r.warnings].join('\n');
   const sf = $('session-form'), st = $('station-form');
   for (const k of ['operator', 'dut']) if (document.activeElement !== sf.elements[k]) sf.elements[k].value = d.session[k] || '';
   for (const k of ['name', 'location']) if (document.activeElement !== st.elements[k]) st.elements[k].value = d.station[k] || '';
@@ -54,13 +56,17 @@ async function loadOverview() {
   loadYield();
 }
 
+let toolNames = {};
+const toolName = id => toolNames[id] || id;
+const namesRead = fetch('/api/tools').then(r => r.json()).then(d => { toolNames = Object.fromEntries(d.tools.map(t => [t.id, t.nav_label])); }).catch(() => {});
+
 async function runSelftest() {
   $('selftest-meta').textContent = 'running…';
   try {
-    const d = await api('selftest');
+    const [d] = await Promise.all([api('selftest'), namesRead]);
     const icon = { pass: '✓', warn: '!', fail: '✕' };
     $('selftest').innerHTML = Object.entries(d.results).map(([tool, r]) => `
-      <div class="st-card ${r.status}"><h3>${esc(tool)}</h3>${r.checks.map(c => `
+      <div class="st-card ${r.status}"><h3>${esc(toolName(tool))}</h3>${r.checks.map(c => `
         <div class="st-check"><span class="s-${c.status}">${icon[c.status]}</span><span>${esc(c.name)}</span>
         ${c.detail ? `<span class="d">${esc(c.detail)}</span>` : ''}</div>`).join('')}</div>`).join('');
     $('selftest-meta').textContent = `${d.status.toUpperCase()} · ${d.elapsed_s}s · ${new Date().toLocaleTimeString()}`;
@@ -74,7 +80,7 @@ async function loadYield() {
   const d = await api('runs/stats?days=30').catch(e => ({ groups: [], error: e.message }));
   $('yield').innerHTML = table(['Tool', 'Kind', 'Runs', 'Pass', 'Fail', 'Error', 'Yield'], d.groups.map(g => {
     const y = g.yield == null ? null : Math.round(g.yield * 1000) / 10;
-    return `<tr><td>${esc(g.tool)}</td><td>${esc(g.kind)}</td><td>${g.total}</td><td>${g.counts.pass || 0}</td>
+    return `<tr><td>${esc(toolName(g.tool))}</td><td>${esc(g.kind)}</td><td>${g.total}</td><td>${g.counts.pass || 0}</td>
       <td>${g.counts.fail || 0}</td><td>${(g.counts.error || 0) + (g.counts.aborted || 0)}</td>
       <td>${y == null ? '—' : `<div style="display:flex;gap:8px;align-items:center"><div class="bar"><span style="width:${y}%"></span></div>${y}%</div>`}</td></tr>`;
   }));
@@ -84,6 +90,7 @@ async function loadYield() {
 $('session-form').addEventListener('change', async e => {
   try {
     await api('session', { method: 'POST', body: { [e.target.name]: e.target.value } });
+    window.parent.postMessage({ type: 'pyontrust:session' }, location.origin);
     status($('session-msg'), `✓ ${e.target.name === 'dut' ? 'DUT' : 'Operator'} set`, 'ok');
   } catch (err) { status($('session-msg'), err.message, 'err'); }
 });
@@ -114,7 +121,7 @@ async function loadRuns() {
   try {
     runsCache = (await api(`runs?${runQuery()}`)).runs;
     $('runs-table').innerHTML = table(['Started', 'Tool', 'Kind', 'DUT', 'Operator', 'Outcome', 'Duration'], runsCache.map((r, i) => `
-      <tr class="clickable" data-i="${i}"><td>${when(r.started_at)}</td><td>${esc(r.tool)}</td><td>${esc(r.kind)}</td>
+      <tr class="clickable" data-i="${i}"><td>${when(r.started_at)}</td><td>${esc(toolName(r.tool))}</td><td>${esc(r.kind)}</td>
       <td class="mono">${esc(r.dut) || '—'}</td><td>${esc(r.operator) || '—'}</td>
       <td><span class="outcome o-${esc(r.outcome)}">${esc(r.outcome)}</span></td>
       <td>${r.duration_s != null ? `${r.duration_s}s` : '—'}</td></tr>`));
@@ -132,7 +139,7 @@ $('runs-table').addEventListener('click', e => {
   el.innerHTML = `<div class="panel-head"><h2>Run ${esc(r.id)}</h2><span class="outcome o-${esc(r.outcome)}">${esc(r.outcome)}</span></div>
     <p class="muted">${esc(r.tool)} · ${esc(r.kind)} · station ${esc(r.station)} · ${when(r.started_at)} → ${when(r.finished_at)}</p>
     <h3 class="muted" style="margin:10px 0 4px">Summary</h3><pre class="json">${esc(JSON.stringify(r.summary, null, 2))}</pre>
-    ${r.artifacts.length ? `<h3 class="muted" style="margin:10px 0 4px">Artifacts</h3><ul>${r.artifacts.map(a => `<li class="mono">${esc(a)}</li>`).join('')}</ul>` : ''}`;
+    ${r.artifacts.length ? `<h3 class="muted" style="margin:10px 0 4px">Artifacts</h3><ul>${r.artifacts.map(a => `<li class="mono">${/^\/(?!\/)/.test(a) ? `<a href="${esc(a)}">${esc(a.startsWith('/artifacts/') ? 'Trace, report and files of this run' : a)}</a>` : esc(a)}</li>`).join('')}</ul>` : ''}`;
 });
 
 // ── instruments ────────────────────────────────────────────────────────

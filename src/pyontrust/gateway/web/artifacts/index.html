@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>pyontrust Artifacts</title>
+  <title>pyontrust Test results</title>
   <link rel="stylesheet" href="/static/shell/tokens.css">
   <link rel="stylesheet" href="/static/shell/components.css">
   <link rel="stylesheet" href="/static/shell/ui-foundation.css">
@@ -16,19 +16,17 @@
   <main class="art-page">
     <header class="page-header">
       <div>
-        <p class="eyebrow">Test runs</p>
-        <h1 data-page-title>Artifacts</h1>
-        <p class="page-subtitle">Search, inspect and manage the artifacts produced by pyontrust test runs.</p>
+        <h1 data-page-title>Test results</h1>
+        <p class="page-subtitle">Every test run with its verdict, trace, report and files.</p>
       </div>
       <div class="header-actions">
-        <button class="btn" id="refresh-button" type="button">Refresh</button>
-        <button class="btn btn-primary" id="scan-button" type="button">Scan directory</button>
+        <button class="btn" id="refresh-button" type="button" title="Read the result folders again">Refresh</button>
       </div>
     </header>
 
     <section class="toolbar card" aria-label="Artifact search">
       <label class="ui-search is-block" for="artifact-search">
-        <input id="artifact-search" type="search" placeholder="Search artifacts by test name or run ID…" autocomplete="off">
+        <input id="artifact-search" type="search" placeholder="Search by test name or run ID…" autocomplete="off">
       </label>
       <span class="ui-search-meta" data-ui-count="#artifact-list" aria-live="polite"></span>
     </section>

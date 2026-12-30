@@ -19,6 +19,7 @@
    - 4.3 [Image Processing Pipeline (OpenCV)](#43-image-processing-pipeline-opencv)
    - 4.4 [Advanced Analysis (scikit-image)](#44-advanced-analysis-scikit-image)
    - 4.5 [Complete System Integration](#45-complete-system-integration)
+   - 4.6 [Noisy Pictures](#46-noisy-pictures)
 5. [Hardware BOM Example](#5-hardware-bom-example)
 6. [Verified References](#6-verified-references)
 
@@ -1579,6 +1580,13 @@ class AOIInspector:
 ```
 
 ---
+
+### 4.6  Noisy Pictures
+
+The solder analysis measures the pixel noise of the picture (`image_noise` in the metrics, in grey levels after
+pre-processing) and ignores bright specks that the noise alone can make. Above 45 the joints themselves can no
+longer be told apart, so a board that would get `PASS` or `WARN` gets **`REVIEW`** instead. Use more light, a longer
+exposure or a lower gain, then inspect it again.
 
 ## 5  Hardware BOM Example
 

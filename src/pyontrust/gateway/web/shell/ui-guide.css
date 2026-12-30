@@ -116,3 +116,16 @@ body.ug-rail-on .tool-nav a { justify-content: center; }
 .ug-finder { bottom: calc(var(--ug-pill-bottom, 14px) + 38px); }
 .ug-search { height: 32px; padding: 0 10px; border: 1px solid var(--ug-line); border-radius: 7px; background: var(--ug-bg0); color: var(--ug-fg); font: inherit; font-size: 13px; }
 .ug-search:focus { outline: none; border-color: var(--ug-accent); }
+/* In the shell the Settings button is in its header (ui-guide.js): the page keeps all of its area. */
+.is-embedded .ug-pill { display: none; }
+.is-embedded .ug-finder { top: 10px; bottom: auto; }
+.ug-go[hidden] { display: none; }
+.ug-go b { color: var(--ug-warn); font-weight: 600; }
+.ug-go b:empty { display: none; }
+@media (max-width: 1100px) { .ug-go b { display: none; } }
+@media (max-width: 820px) { .workspace-actions .ug-go { font-size: 0; } .workspace-actions .ug-go span { font-size: 16px; } }      /* the icon alone: no room for the word */
+@media (max-width: 460px) {                                /* the menu lists the tools as well; the name of the page needs the room */
+  .workspace-actions button[aria-label="All tools"], .workspace-actions #open-tool { display: none; }
+  .workspace-titles h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .workspace-actions .ug-go { padding: 0 8px; }
+}

@@ -5,7 +5,6 @@
   const list = document.getElementById('artifact-list');
   const statusLine = document.getElementById('status-line');
   const searchInput = document.getElementById('artifact-search');
-  const scanButton = document.getElementById('scan-button');
   const refreshButton = document.getElementById('refresh-button');
 
   let controller = null;
@@ -37,12 +36,19 @@
     const wrap = document.createElement('div');
     wrap.className = 'empty-state';
     const title = document.createElement('strong');
-    title.textContent = hasQuery ? `No artifacts match “${searchInput.value.trim()}”` : 'No artifacts yet';
+    title.textContent = hasQuery ? `No run matches “${searchInput.value.trim()}”` : 'No test has been run yet';
     const hint = document.createElement('p');
     hint.textContent = hasQuery
       ? 'Try a shorter query, or clear the search to see all runs.'
-      : 'Run a test with pyontrust, then use “Scan directory” to index its output here.';
+      : 'Start one on the HIL Dashboard: its trace, report and verdict are listed here when it ends.';
     wrap.append(title, hint);
+    if (!hasQuery) {
+      const go = document.createElement('a');
+      go.className = 'btn btn-primary';
+      go.href = '/hil/';
+      go.textContent = 'Open the HIL Dashboard';
+      wrap.append(go);
+    }
     list.append(wrap);
   }
 
@@ -165,7 +171,7 @@
       });
 
       deleteButton.addEventListener('click', async () => {
-        if (!window.confirm(`Delete artifact “${entry.test_name || entry.run_id}” (${entry.run_id})? This removes its files.`)) return;
+        if (!window.confirm(`Delete the run “${entry.test_name || entry.run_id}” (${entry.run_id})? Its files are removed for good.`)) return;
         try {
           const res = await fetch(`/artifacts/api/${encodeURIComponent(entry.run_id)}`, { method: 'DELETE' });
           if (!res.ok && res.status !== 204) throw new Error(`HTTP ${res.status}`);
@@ -230,7 +236,7 @@
     } catch (err) {
       if (err.name === 'AbortError') return;
       list.replaceChildren();
-      announce(`Could not load artifacts: ${err.message}`, true);
+      announce(`Could not load the runs: ${err.message}`, true);
     } finally {
       if (!controller || controller.signal.aborted) return;
       list.setAttribute('aria-busy', 'false');
@@ -243,22 +249,6 @@
   });
 
   refreshButton.addEventListener('click', load);
-
-  scanButton.addEventListener('click', async () => {
-    scanButton.disabled = true;
-    announce('Scanning artifact directory…');
-    try {
-      const res = await fetch('/artifacts/api/scan', { method: 'POST' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json().catch(() => ({}));
-      announce(data.indexed != null ? `Scan complete — indexed ${data.indexed} artifact(s).` : 'Scan complete.');
-      load();
-    } catch (err) {
-      announce(`Scan failed: ${err.message}`, true);
-    } finally {
-      scanButton.disabled = false;
-    }
-  });
 
   load();
 })();

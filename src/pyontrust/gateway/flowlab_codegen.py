@@ -657,7 +657,7 @@ def _gen_integral(bid, params, inputs, outs):
         f"    if {_py(method)} == 'cumulative':",
         f"        {outs['result']} = {{'cumulative': np.cumsum(_data * np.gradient(_t)).tolist()}}",
         f"    else:",
-        f"        {outs['result']} = {{'total': float(np.trapz(_data, _t))}}",
+        f"        {outs['result']} = {{'total': float(np.trapezoid(_data, _t))}}",
         f"else:",
         f"    {outs['result']} = {{'total': 0}}",
         f'print(f"[integral] method={method}")',

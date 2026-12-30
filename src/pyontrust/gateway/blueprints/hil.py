@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import pathlib
+import threading
+from urllib.parse import quote
 
 from flask import Blueprint, current_app, jsonify, request, send_from_directory
 
@@ -54,6 +56,7 @@ def start_test():
     if test_svc is None:
         return jsonify({"error": "Test service not available"}), 503
 
+    _listen(test_svc)
     result = test_svc.start_profile(
         profile_path,
         bench_overrides=body.get("bench_overrides"),
@@ -72,8 +75,64 @@ def start_test():
 
 
 # ── run registry: HIL runs finish on the service's thread ───────────────
-_PENDING: dict[str, str] = {}          # HIL run id -> run-registry id
-_LISTENING: set[int] = set()
+_PENDING: dict[str, tuple] = {}        # HIL run id -> (run registry, id there)
+_EARLY: dict[str, tuple] = {}          # HIL run id -> how it ended, of runs that were over before they were registered
+_TRACK_LOCK = threading.Lock()
+_OUTCOMES = {"PASS": "pass", "WARN": "pass", "FAIL": "fail", "ERROR": "error"}
+
+
+def _read_json(path: pathlib.Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _close_run(reg, run_id: str, state: str, info: dict) -> None:
+    """Write how a run ended: the verdict of its limits, not merely that it ended."""
+    summary = {"error": info["error"]} if info.get("error") else {}
+    folder = pathlib.Path(info["artifacts_dir"]) if info.get("artifacts_dir") else None
+    kind, artifacts = None, []
+    outcome = {"finished": "done", "stopped": "aborted"}.get(state, "error")
+    if folder is not None:
+        summary["artifact"] = folder.name
+        artifacts = [f"/artifacts/?q={quote(folder.name)}"]
+        verdict = _read_json(folder / "verdict.json")
+        if state == "finished" and verdict.get("verdict"):
+            summary["verdict"] = verdict["verdict"]
+            outcome = _OUTCOMES.get(str(verdict["verdict"]).upper(), "done")
+            results = verdict.get("results")
+            summary["failed"] = [f"{r.get('step') or 'run'}: {r.get('metric')}" for r in (results if isinstance(results, list) else [])
+                                 if isinstance(r, dict) and r.get("verdict") not in (None, "PASS")][:20]
+        if _read_json(folder / "meta.json").get("simulated"):
+            summary["simulated"] = True
+            kind = "profile (simulated)"                       # its yield is not that of real devices
+    reg.finish(run_id, outcome, summary, artifacts, kind=kind)
+
+
+def _listen(test_svc) -> None:
+    """Hear of the end of every run; called before a run starts, so that a short one is not missed."""
+    with _TRACK_LOCK:
+        if getattr(test_svc, "_registry_listens", False):
+            return
+        test_svc._registry_listens = True
+
+    def _on_change(state, info) -> None:
+        value = getattr(state, "value", str(state)).lower()
+        if value not in ("finished", "error", "stopped"):
+            return
+        hil_run_id = str(info.get("run_id", ""))
+        with _TRACK_LOCK:
+            known = _PENDING.pop(hil_run_id, None)
+            if known is None:
+                _EARLY[hil_run_id] = (value, info)
+                while len(_EARLY) > 20:
+                    _EARLY.pop(next(iter(_EARLY)))
+        if known is not None:
+            _close_run(*known, value, info)
+
+    test_svc.on_state_change(_on_change)
 
 
 def _track_run(test_svc, hil_run_id: str, profile_path: str) -> None:
@@ -81,21 +140,13 @@ def _track_run(test_svc, hil_run_id: str, profile_path: str) -> None:
     from pyontrust.gateway.blueprints.station import runs
 
     reg = runs()
-    _PENDING[hil_run_id] = reg.start("hil", "profile", context.actor(),
-                                     {"profile": profile_path, "hil_run_id": hil_run_id})
-    if id(test_svc) in _LISTENING:
-        return
-    _LISTENING.add(id(test_svc))
-
-    def _on_change(state, info) -> None:
-        value = getattr(state, "value", str(state)).lower()
-        if value not in ("finished", "error", "stopped"):
-            return
-        run_id = _PENDING.pop(str(info.get("run_id", "")), None)
-        if run_id:
-            reg.finish(run_id, "done" if value == "finished" else "error")
-
-    test_svc.on_state_change(_on_change)
+    run_id = reg.start("hil", "profile", context.actor(), {"profile": profile_path, "hil_run_id": hil_run_id})
+    with _TRACK_LOCK:
+        early = _EARLY.pop(hil_run_id, None)
+        if early is None:
+            _PENDING[hil_run_id] = (reg, run_id)
+    if early is not None:
+        _close_run(reg, run_id, *early)
 
 
 @bp.route("/api/stop", methods=["POST"])

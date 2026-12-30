@@ -182,6 +182,7 @@ def _adb_available() -> bool:
         return False
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(not _adb_available(), reason="no ADB device attached")
 class TestRealPhoneFeed:
     def test_capture_stack_and_inspect(self, tmp_path):
@@ -190,6 +191,9 @@ class TestRealPhoneFeed:
         out_dir = tmp_path / "frames"
         frames = capture_focus_series(n_frames=12, camera_id=0, out_dir=out_dir)
         assert len(frames) == 12
+        assert any(not np.array_equal(frames[0], f) for f in frames[1:]), "every frame is the same picture"
+        if np.mean([f.mean() for f in frames]) < 40:
+            pytest.skip("the phone sees a dark scene: point it at something lit, with depth")
 
         result = stack_images(frames)
         assert result.image.shape[:2] == frames[0].shape[:2]

@@ -196,7 +196,7 @@
       document.querySelectorAll('[data-ui-count]').forEach(out => {
         const list = document.querySelector(out.dataset.uiCount);
         if (!list) return;
-        const n = Array.from(list.children).filter(el => el.offsetParent !== null || getComputedStyle(el).display !== 'none').length;
+        const n = Array.from(list.children).filter(el => !el.classList.contains('empty-state') && (el.offsetParent !== null || getComputedStyle(el).display !== 'none')).length;
         out.textContent = n === 1 ? '1 result' : n + ' results';
       });
     };

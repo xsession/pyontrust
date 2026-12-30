@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>pyontrust Home</title>
+  <link rel="stylesheet" href="/static/shell/tokens.css">
+  <link rel="stylesheet" href="/static/shell/components.css">
+  <link rel="stylesheet" href="/static/shell/ui-foundation.css">
+  <link rel="stylesheet" href="/home/static/home.css">
+  <link rel="stylesheet" href="/static/shell/host-theme.css">
+  <script src="/static/shell/host-theme.js"></script>
+</head>
+<body>
+<main class="home" data-no-settings>
+  <h1 data-page-title>Home</h1>
+  <p id="home-message" class="ui-message is-error" role="alert" hidden></p>
+  <p id="running" class="running" role="status" hidden></p>
+
+  <section class="panel" aria-labelledby="test-title">
+    <div class="panel-head"><h2 id="test-title">Test a device</h2><span class="muted">from left to right</span></div>
+    <ol class="steps">
+      <li id="step-who">
+        <h3>Who and what</h3>
+        <form id="session-form" autocomplete="off">
+          <label for="home-operator">Operator</label>
+          <input id="home-operator" name="operator" type="text" maxlength="64" placeholder="your name or badge">
+          <label for="home-dut">Device (serial number)</label>
+          <input id="home-dut" name="dut" type="text" maxlength="64" placeholder="for example PCB-0042">
+        </form>
+        <p class="step-note" id="who-note"></p>
+      </li>
+      <li id="step-ready">
+        <h3>Station</h3>
+        <p class="step-state" id="ready-state">…</p>
+        <ul class="step-list" id="ready-list"></ul>
+        <div class="step-foot"><button class="btn" id="selftest" type="button">Run self-test</button> <a href="/station/">Details</a></div>
+      </li>
+      <li id="step-test">
+        <h3>Test</h3>
+        <label for="home-profile">Test profile</label>
+        <select id="home-profile"></select>
+        <p class="step-note" id="profile-note"></p>
+        <ul class="step-list" id="profile-facts"></ul>
+        <div class="step-foot"><a href="/config/">Change its steps or limits</a></div>
+      </li>
+      <li id="step-run">
+        <h3>Run and result</h3>
+        <p class="step-state" id="last-state">…</p>
+        <p class="step-note" id="last-note"></p>
+        <div class="step-foot"><a class="btn btn-primary" id="open-hil" href="/hil/">Go to the test</a></div>
+      </li>
+    </ol>
+  </section>
+
+  <div class="home-columns">
+    <section class="panel" aria-labelledby="runs-title">
+      <div class="panel-head"><h2 id="runs-title">Last runs</h2><a href="/artifacts/">All test results</a></div>
+      <div id="runs"></div>
+    </section>
+    <section class="panel" aria-labelledby="tasks-title">
+      <div class="panel-head"><h2 id="tasks-title">What do you want to do?</h2></div>
+      <div id="tasks"></div>
+    </section>
+  </div>
+</main>
+<script src="/home/static/home.js"></script>
+<script src="/static/shell/ui-foundation.js"></script>
+</body>
+</html>

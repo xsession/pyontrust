@@ -97,6 +97,7 @@
   };
 
   function addField(el) {
+    if (el.closest('[data-no-settings]')) return;          // a form of its own, not settings with a default
     if (el.dataset.ug || !isField(el)) return;
     el.dataset.ug = '1';
     const label = labelOf(el), wrap = wrapOf(el, label), info = help.fields?.[el.id] || {};
@@ -387,6 +388,9 @@
       const found = field && fields.find(f => f.el.id === field);
       if (found) reveal(found);
     },
+    /** For the shell, whose header holds the Settings button: how many settings are changed (null: too few to need it). */
+    changed: () => (pill ? fields.filter(f => f.changed && f.el.isConnected).length : null),
+    finder: () => { if (pill) openFinder(); },
     fields: () => fields.map(f => ({ id: f.el.id, name: f.name, changed: Boolean(f.changed), advanced: Boolean(f.info.advanced) })),
   };
   window.pyontrustGuide = api;
@@ -399,8 +403,8 @@
     const tools = links.map(link => ({ tool: link.dataset.tool, name: link.dataset.title || link.textContent.trim(), short: clean(link.querySelector('span:not(.nav-icon)')?.textContent || link.textContent),
       about: link.dataset.description || '', icon: link.querySelector('.nav-icon')?.textContent || '', group: groupOf(link), href: link.getAttribute('href'), link }));
     for (const t of tools) if (!t.link.title) t.link.title = `${t.name}: ${t.about}`;
-    const current = () => (location.hash.replace(/^#\/?/, '') || 'diag');
-    const recent = () => { try { return JSON.parse(pref('recent', '[]')).filter(t => tools.some(x => x.tool === t)); } catch { return []; } };
+    const current = () => (location.hash.replace(/^#\/?/, '') || document.getElementById('app-shell').dataset.defaultTool);
+    const recent = () => { try { return JSON.parse(pref('recent', '[]')).filter(t => t !== document.getElementById('app-shell').dataset.defaultTool && tools.some(x => x.tool === t)); } catch { return []; } };
     const visited = () => { const now = current(); if (tools.some(t => t.tool === now)) keep('recent', JSON.stringify([now, ...recent().filter(t => t !== now)].slice(0, 6))); };
     window.addEventListener('hashchange', visited);
     visited();
@@ -527,6 +531,19 @@
     actions?.prepend(
       h('button', { type: 'button', class: 'ug-ui ug-go', title: 'Go to a tool, a tab or a setting (Ctrl+K)', onclick: palette }, h('span', { 'aria-hidden': 'true' }, '⌕'), ' Search ', h('kbd', {}, 'Ctrl K')),
       h('button', { type: 'button', class: 'icon-button ug-ui', title: 'All tools, with what each is for', 'aria-label': 'All tools', onclick: launcher }, '▦'));
+    // the settings of the page that is shown: in the header, where the button covers nothing of the page
+    const settings = h('button', { type: 'button', class: 'ug-ui ug-go', hidden: true, onclick: () => { try { frame.contentWindow.pyontrustGuide.finder(); } catch { /* the page is still loading */ } } },
+      h('span', { 'aria-hidden': 'true' }, '⚙'), ' Settings ', h('b', {}));
+    actions?.prepend(settings);                             // first: the others stay in place when it comes and goes
+    const readSettings = () => {
+      let changed = null;
+      try { changed = frame.contentWindow.pyontrustGuide?.changed?.() ?? null; } catch { /* a page of another origin */ }
+      settings.hidden = changed === null;
+      settings.querySelector('b').textContent = changed ? `${changed} changed` : '';
+      settings.title = `Settings of this page: search, see what is changed, reset${changed ? ` (${changed} differ from the default)` : ''}. Key: /`;
+    };
+    frame.addEventListener('load', readSettings);
+    setInterval(readSettings, 1000);
     document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); } });
   }
 

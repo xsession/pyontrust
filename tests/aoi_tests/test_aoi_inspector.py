@@ -241,6 +241,24 @@ class TestAOIInspectorFromConfig(unittest.TestCase):
 
             self.assertEqual(result.verdict, AOIVerdict.PASS)
 
+    def test_a_picture_too_noisy_to_judge_is_not_passed(self):
+        from pyontrust.analysis.aoi.inspector import AOIInspector
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "aoi_config.json"
+            config_path.write_text(json.dumps({
+                "camera": {"mode": "simulated", "width": 320, "height": 240},
+                "storage": {"db_path": str(Path(tmp) / "test.db"), "image_archive": str(Path(tmp) / "images")},
+            }))
+            inspector = AOIInspector.from_config(config_path)
+            inspector.open()
+            noisy = np.random.default_rng(1).normal(140, 30, (240, 320))
+            result = inspector.inspect_frame(np.clip(noisy, 0, 255).astype(np.uint8), "NOISY-001")
+            inspector.close()
+
+            self.assertEqual(result.verdict, AOIVerdict.REVIEW)
+            self.assertGreater(result.metrics["image_noise"], 45)
+
 
 if __name__ == "__main__":
     unittest.main()

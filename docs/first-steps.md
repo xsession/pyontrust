@@ -93,13 +93,13 @@ python scripts/start_lab_bench.py
 ```
 
 You should see a banner with `http://127.0.0.1:5200`, and your browser opens
-that address. The first page shown is **Diagnostic**.
+that address. The first page shown is **Home**. It touches no instrument.
 
 !!! warning "Diagnostic looks at your hardware"
-    The Diagnostic page scans the connected instruments and phones as soon as
+    The Diagnostic page, under **Prepare**, scans the connected instruments and phones as soon as
     it opens. Nothing is switched, but devices are queried.
 
-**2. Open "HIL Dashboard"** in the sidebar on the left.
+**2. Open "HIL Dashboard"** in the sidebar on the left, under **Automate tests**.
 
 **3. Choose the profile.** Click into the field **Profile JSON path**. The
 list offers the files of `data/profiles`. Choose
@@ -109,12 +109,10 @@ list offers the files of `data/profiles`. Choose
 about 10 seconds to *finished*. The run appears under **Run history**.
 **■ Stop** ends a run early; what was measured until then is kept.
 
-!!! note
-    The **Power trace** chart of the dashboard is for live data. A profile
-    run does not send its samples there yet. All samples are in
-    `power_trace.csv` of the result.
+The **Power trace** follows the run. All samples are in `power_trace.csv` of
+the result.
 
-**5. Open "Artifacts"** in the sidebar. Your run is in the list, marked with
+**5. Open "Test results"** in the sidebar. Your run is in the list, marked with
 what it has: trace, summary, report, verdict. From there you can list its
 files and download `report.md`.
 

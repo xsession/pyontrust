@@ -10,8 +10,9 @@ small JSON API for the ``/waveforms`` web tab:
 
 Device handles are kept open in a small session registry (open-on-first-use,
 closed after an idle timeout) so repeated captures don't re-open the USB
-device. Devices without analog outputs (e.g. Analog Discovery 3) report a
-clean "not available" on generator endpoints — never simulated output.
+device; one whose generator puts out a signal stays open until it is stopped.
+Devices without analog outputs report a clean "not available" on generator
+endpoints — never simulated output.
 """
 from __future__ import annotations
 
@@ -42,12 +43,13 @@ IDLE_CLOSE_S = 300.0               # close unused device handles after 5 min
 
 
 class _Session:
-    __slots__ = ("device", "lock", "last_used")
+    __slots__ = ("device", "lock", "last_used", "generating")
 
     def __init__(self, device: Any) -> None:
         self.device = device
         self.lock = threading.Lock()   # serialize configure→read per handle
         self.last_used = time.monotonic()
+        self.generating: set[int] = set()   # generator outputs that are on
 
 
 _REGISTRY: dict[int, _Session] = {}
@@ -76,7 +78,7 @@ def _get_session(device_index: int) -> _Session:
     with _REGISTRY_LOCK:
         # reap idle sessions first (cheap; keeps the registry bounded)
         now = time.monotonic()
-        for idx in [i for i, s in _REGISTRY.items() if now - s.last_used > IDLE_CLOSE_S]:
+        for idx in [i for i, s in _REGISTRY.items() if not s.generating and now - s.last_used > IDLE_CLOSE_S]:
             try:
                 _REGISTRY[idx].device.close()
             except Exception:  # noqa: BLE001 — best-effort close
@@ -92,6 +94,12 @@ def _get_session(device_index: int) -> _Session:
             logger.info("waveforms: opened device index=%d", device_index)
         sess.last_used = time.monotonic()
         return sess
+
+
+def generating() -> dict[int, list[int]]:
+    """The generator outputs that are on, by device (nothing is opened to find out)."""
+    with _REGISTRY_LOCK:
+        return {idx: sorted(s.generating) for idx, s in _REGISTRY.items() if s.generating}
 
 
 def _touch(sess: _Session) -> None:
@@ -332,7 +340,7 @@ def scope_spectrum() -> Response:
     })
 
 
-def _gen_available(sess: _Session, device_index: int) -> tuple[bool, str]:
+def _gen_available(device_index: int, channels: list[int]) -> tuple[bool, str]:
     from pyontrust.instruments.dwf_waveforms import DwfError, enumerate_devices
 
     try:
@@ -347,6 +355,10 @@ def _gen_available(sess: _Session, device_index: int) -> tuple[bool, str]:
             f"{dev.name} has no analog outputs — signal generation is not "
             "available on this device"
         )
+    outputs = int(dev.analog_out_channels)
+    if not channels or any(not 0 <= ch < outputs for ch in channels):
+        # above the generators the SDK counts the power supplies: a wrong number here would set a supply voltage
+        return False, f"{dev.name} has the generator outputs 0 to {outputs - 1}, not {channels}"
     return True, ""
 
 
@@ -364,6 +376,11 @@ def gen_configure() -> Response:
         offset_v = float(body.get("offset_v", 0.0))
     except (TypeError, ValueError) as exc:
         return jsonify({"ok": False, "error": f"bad request body: {exc}"}), 400
+    from pyontrust.instruments.dwf_waveforms import GENERATOR_LIMIT_V
+
+    if not (freq_hz > 0 and abs(amplitude_v) + abs(offset_v) <= GENERATOR_LIMIT_V):       # also refuses NaN
+        return jsonify({"ok": False, "error": f"amplitude and offset together may reach ±{GENERATOR_LIMIT_V:g} V "
+                                              "at most, and the frequency is above 0 Hz"}), 400
 
     try:
         idx = _resolve_index(device_index)
@@ -371,7 +388,7 @@ def gen_configure() -> Response:
     except (_NoDeviceError, DwfError) as exc:
         return jsonify({"ok": False, "error": str(exc)}), 503
 
-    ok, why = _gen_available(sess, idx)
+    ok, why = _gen_available(idx, [channel])
     if not ok:
         return jsonify({"ok": False, "error": why}), 409
 
@@ -409,13 +426,14 @@ def gen_start() -> Response:
     except (_NoDeviceError, DwfError) as exc:
         return jsonify({"ok": False, "error": str(exc)}), 503
 
-    ok, why = _gen_available(sess, idx)
+    ok, why = _gen_available(idx, channels)
     if not ok:
         return jsonify({"ok": False, "error": why}), 409
 
     with sess.lock:
         try:
             sess.device.gen_start(channels=tuple(channels))
+            sess.generating.update(channels)
         except DwfError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 502
     _touch(sess)
@@ -440,13 +458,14 @@ def gen_stop() -> Response:
     except (_NoDeviceError, DwfError) as exc:
         return jsonify({"ok": False, "error": str(exc)}), 503
 
-    ok, why = _gen_available(sess, idx)
+    ok, why = _gen_available(idx, channels)
     if not ok:
         return jsonify({"ok": False, "error": why}), 409
 
     with sess.lock:
         try:
             sess.device.gen_stop(channels=tuple(channels))
+            sess.generating.difference_update(channels)
         except DwfError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 502
     _touch(sess)
@@ -461,6 +480,7 @@ def state() -> Response:
     return jsonify({
         "ok": True,
         "open_devices": open_devs,
+        "generating": {str(idx): channels for idx, channels in generating().items()},
         "idle_close_s": IDLE_CLOSE_S,
         "max_points_per_channel": MAX_POINTS_PER_CHANNEL,
     })

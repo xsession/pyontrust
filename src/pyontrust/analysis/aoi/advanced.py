@@ -59,6 +59,10 @@ class SolderJointAnalyzer:
         5. Grade each joint: GOOD / COLD / EXCESS / INSUFFICIENT / BRIDGE
     """
 
+    #: Above this pixel noise (grey levels, after pre-processing) joints of a
+    #: usual contrast are lost: finding none says nothing about the board.
+    MAX_NOISE = 45.0
+
     def __init__(
         self,
         min_joint_area: int = 30,
@@ -81,11 +85,18 @@ class SolderJointAnalyzer:
 
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if len(image.shape) == 3 else image
 
-        # Adaptive threshold
+        # Adaptive threshold.  Where the camera noise alone can pass the fixed
+        # offset, its specks would be graded as bad joints: there the picture
+        # is smoothed and the offset follows the noise that is left.
+        found_in, offset = gray, 10.0
+        noise = self.noise_level(gray)
+        if noise > offset / 3:
+            found_in = cv2.GaussianBlur(gray, (0, 0), 1.0)
+            offset = max(offset, 4 * noise * 0.28)       # 0.28: what a blur of 1 px leaves of white noise
         thresh = filters.threshold_local(
-            gray, block_size=51, method="gaussian", offset=-10,
+            found_in, block_size=51, method="gaussian", offset=-offset,
         )
-        binary = gray > thresh
+        binary = found_in > thresh
 
         if mask is not None:
             binary = binary & (mask > 0)
@@ -93,7 +104,7 @@ class SolderJointAnalyzer:
         # Morphological cleanup
         binary = morphology.remove_small_objects(binary, min_size=self._min_area)
         binary = morphology.remove_small_holes(binary, area_threshold=20)
-        binary = morphology.binary_closing(binary, morphology.disk(2))
+        binary = morphology.closing(binary, morphology.disk(2))
 
         labels = measure.label(binary)
         regions = measure.regionprops(labels, intensity_image=gray)
@@ -107,7 +118,7 @@ class SolderJointAnalyzer:
             y, x = region.centroid
 
             wetting = self._estimate_wetting_angle(
-                gray, int(y), int(x), region.equivalent_diameter / 2,
+                gray, int(y), int(x), region.equivalent_diameter_area / 2,
             )
 
             std_val = float(gray[labels == region.label].std())
@@ -115,7 +126,7 @@ class SolderJointAnalyzer:
             grade = self._grade_joint(
                 area=region.area,
                 circularity=circularity,
-                mean_intensity=region.mean_intensity,
+                mean_intensity=region.intensity_mean,
                 std_intensity=std_val,
                 wetting_angle=wetting,
             )
@@ -124,7 +135,7 @@ class SolderJointAnalyzer:
                 x=int(x), y=int(y),
                 area_px=region.area,
                 circularity=circularity,
-                mean_intensity=region.mean_intensity,
+                mean_intensity=region.intensity_mean,
                 std_intensity=std_val,
                 wetting_angle_deg=wetting,
                 grade=grade,
@@ -138,6 +149,15 @@ class SolderJointAnalyzer:
         return results
 
     # ── helpers ──────────────────────────────────────────────────────
+
+    @staticmethod
+    def noise_level(image: np.ndarray) -> float:
+        """Standard deviation of the pixel noise; edges and shapes do not count."""
+        cv2 = _import_cv2()
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if len(image.shape) == 3 else image
+        kernel = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], dtype=np.float64)
+        response = cv2.filter2D(gray.astype(np.float64), -1, kernel)
+        return float(np.median(np.abs(response)) / 0.6745 / 6)
 
     @staticmethod
     def _estimate_wetting_angle(

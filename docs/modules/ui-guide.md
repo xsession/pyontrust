@@ -32,7 +32,7 @@ tab means that it holds settings that differ from their default. A page opens on
   are folded behind **Advanced settings (n)**, which names what is inside. A changed one is never folded away.
 - **Groups.** A group of settings has a line under its heading that says what the group decides.
 
-**⚙ Settings**, at the lower right of a page (or the key ++slash++), is the page's finder: search its settings by
+**⚙ Settings**, in the header of the application, or at the lower right of a page that is open alone (or the key ++slash++), is the page's finder: search its settings by
 name or explanation, show only the **changed** ones with their values, **reset all**, and switch the explanations and
 the advanced settings on or off for every page.
 

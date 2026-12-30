@@ -241,9 +241,11 @@ class AOIInspector:
 
         # 5. Solder joint analysis
         solder_results = []
+        noise = 0.0
         if self._solder is not None:
             try:
                 solder_results = self._solder.analyze(aligned)
+                noise = self._solder.noise_level(aligned)
             except Exception as e:
                 logger.warning("Solder analysis failed: %s", e)
 
@@ -271,6 +273,12 @@ class AOIInspector:
         else:
             verdict = AOIVerdict.FAIL
 
+        # A picture too noisy to show the joints is no proof of a good board
+        too_noisy = self._solder is not None and noise > self._solder.MAX_NOISE
+        if too_noisy and verdict in (AOIVerdict.PASS, AOIVerdict.WARN):
+            logger.warning("Picture of %s is too noisy to judge its joints: more light, or a stronger denoise", board_id)
+            verdict = AOIVerdict.REVIEW
+
         result = InspectionResult(
             board_id=board_id,
             verdict=verdict,
@@ -284,6 +292,7 @@ class AOIInspector:
                 "via_defects": len(via_defects),
                 "solder_joints_total": len(solder_results),
                 "vias_total": len(via_results),
+                "image_noise": round(noise, 1),
                 "time_acquire_s": round(t_acquire, 4),
                 "time_preprocess_s": round(t_preproc, 4),
                 "time_total_s": round(t_total, 4),

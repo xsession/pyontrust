@@ -47,6 +47,9 @@ TRIGSRC_VALUES = {
 
 ACQMODE_SINGLE = 0   # acqmodeSingle
 ENUMFILTER_ALL = 0   # enumfilterAll
+DECI_ANALOG_OUT_CHANNELS = 2   # DECIAnalogOutChannelCount
+GENERATOR_CHANNELS = 2         # W1 and W2; the SDK counts the V+ / V- supplies as analog outputs 3 and 4
+GENERATOR_LIMIT_V = 5.0        # what W1 and W2 can put out, offset and amplitude together
 
 
 class DwfError(RuntimeError):
@@ -141,7 +144,8 @@ def _set_prototypes(dwf: ctypes.CDLL) -> None:
     proto("FDwfEnumSN", [c_int, ctypes.c_char_p])
     proto("FDwfEnumUserName", [c_int, ctypes.c_char_p])
     proto("FDwfEnumAnalogInChannels", [c_int, p_int])
-    proto("FDwfEnumAnalogOutChannels", [c_int, p_int])
+    proto("FDwfEnumConfig", [c_int, p_int])
+    proto("FDwfEnumConfigInfo", [c_int, c_int, p_int])
     proto("FDwfEnumDeviceIsOpened", [c_int, p_int])
     proto("FDwfDeviceOpen", [c_int, p_int])
     proto("FDwfDeviceClose", [c_int])
@@ -207,16 +211,25 @@ def enumerate_devices() -> list[DwfDeviceInfo]:
             fn(idx, ctypes.byref(val))
         return int(val.value)
 
+    def generators(idx: int) -> int:
+        """How many generator outputs a device has. The SDK has no call for it as it has for the inputs: the number is
+        in the device's configurations, which count the power supplies as well."""
+        if not cint(idx, "FDwfEnumConfig") or getattr(dwf, "FDwfEnumConfigInfo", None) is None:
+            return 0
+        val = ctypes.c_int(0)
+        dwf.FDwfEnumConfigInfo(0, DECI_ANALOG_OUT_CHANNELS, ctypes.byref(val))
+        return max(0, min(GENERATOR_CHANNELS, int(val.value)))
+
     devices: list[DwfDeviceInfo] = []
     for idx in range(n):
         opened = cint(idx, "FDwfEnumDeviceIsOpened")
         devices.append(DwfDeviceInfo(
             index=idx,
             name=cstr(idx, "FDwfEnumDeviceName"),
-            serial=cstr(idx, "FDwfEnumSN"),
+            serial=cstr(idx, "FDwfEnumSN").strip().removeprefix("SN:"),
             user=cstr(idx, "FDwfEnumUserName"),
             analog_in_channels=cint(idx, "FDwfEnumAnalogInChannels"),
-            analog_out_channels=cint(idx, "FDwfEnumAnalogOutChannels"),
+            analog_out_channels=generators(idx),
             is_opened=bool(opened),
         ))
     return devices

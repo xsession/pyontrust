@@ -112,8 +112,8 @@ def can() -> list[Check]:
     from pyontrust.services.can_service import CanDiagService
     iface, chan = CanDiagService.detect_default()
     return [_c("python-can", "pass"),
-            _c("CAN interface", "pass" if iface != "virtual" else "warn",
-               f"{iface} / {chan}" if iface != "virtual" else "no hardware adapter — virtual bus only")]
+            _c("CAN interface", "warn" if iface in ("none", "virtual") else "pass",
+               "no CAN adapter connected" if iface in ("none", "virtual") else f"{iface} / {chan}")]
 
 
 def waveforms() -> list[Check]:
@@ -150,7 +150,7 @@ def providers() -> dict[str, Callable[[], list[Check]]]:
 
 def run_all(only: str | None = None) -> dict[str, Any]:
     """Run providers in parallel (each in the caller's app context)."""
-    from flask import copy_current_request_context, has_request_context
+    from flask import copy_current_request_context, current_app, has_request_context
 
     selected = {k: v for k, v in providers().items() if only in (None, k)}
     results: dict[str, Any] = {}
@@ -177,4 +177,14 @@ def run_all(only: str | None = None) -> dict[str, Any]:
         ex.shutdown(wait=False, cancel_futures=True)
     overall = "fail" if any(r["status"] == "fail" for r in results.values()) else \
               "warn" if any(r["status"] == "warn" for r in results.values()) else "pass"
-    return {"status": overall, "elapsed_s": round(time.time() - t0, 2), "results": results}
+    out = {"status": overall, "elapsed_s": round(time.time() - t0, 2), "checked_at": time.time(), "results": results}
+    if only is None and has_request_context():
+        current_app.extensions["last_selftest"] = out
+    return out
+
+
+def last() -> dict[str, Any] | None:
+    """The last complete self-test since the gateway started. It touches no hardware; ``None``: not checked yet."""
+    from flask import current_app
+
+    return current_app.extensions.get("last_selftest")

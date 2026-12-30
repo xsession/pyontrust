@@ -1106,19 +1106,19 @@ def _blk_integral(params: dict, inputs: dict, ctx: ExecContext) -> dict:
     arr = np.array(data, dtype=float)
     t = np.array(trace.get("time_s", list(range(len(data)))), dtype=float)
     if method == "trapezoid":
-        total = float(np.trapz(arr, t))
+        total = float(np.trapezoid(arr, t))
     elif method == "simpson":
         try:
             from scipy.integrate import simpson
             total = float(simpson(arr, x=t))
         except ImportError:
-            total = float(np.trapz(arr, t))
+            total = float(np.trapezoid(arr, t))
     elif method == "cumulative":
         cum = np.cumsum(arr * np.gradient(t))
         ctx.log(f"∫ Cumulative integral: final={float(cum[-1]):.6g}")
         return {"result": {"cumulative": cum.tolist(), "total": float(cum[-1])}}
     else:
-        total = float(np.trapz(arr, t))
+        total = float(np.trapezoid(arr, t))
     ctx.log(f"∫ Integral ({method}): {total:.6g}")
     return {"result": {"total": total, "unit": "A·s (Coulombs)"}}
 

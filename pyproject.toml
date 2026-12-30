@@ -117,7 +117,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-"pyontrust.gateway.web" = ["**/*.html", "**/*.css", "**/*.js", "**/*.ico"]
+"pyontrust.gateway.web" = ["**/*.html", "**/*.css", "**/*.js", "**/*.json", "**/*.ico"]
 
 # --- Testing ---------------------------------------------------------------
 [tool.pytest.ini_options]

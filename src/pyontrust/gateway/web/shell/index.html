@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#1e1e2e">
-  <title>pyontrust — Hardware Diagnostic</title>
+  <title>pyontrust — {{DEFAULT_TITLE}}</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/static/shell/tokens.css">
   <link rel="stylesheet" href="/static/shell/components.css">
@@ -16,10 +16,10 @@
 <body class="shell-body">
   <a class="skip-link" href="#tool-frame">Skip to active tool</a>
 
-  <div class="app-shell" id="app-shell">
+  <div class="app-shell" id="app-shell" data-default-tool="{{DEFAULT_ID}}">
     <aside class="sidebar" id="app-sidebar" aria-label="Primary navigation">
       <div class="brand-row">
-        <a href="#diag" class="brand" aria-label="pyontrust home">
+        <a href="#{{DEFAULT_ID}}" class="brand" aria-label="pyontrust home">
           <span class="brand-mark" aria-hidden="true">⚡</span>
           <span class="brand-copy"><strong>pyontrust</strong><small>Test platform</small></span>
         </a>

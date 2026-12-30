@@ -260,7 +260,7 @@ def _psd(signals: list[Sig], p: dict[str, Any]) -> dict[str, Any]:
             continue
         density = np.sqrt(np.maximum(power, 0.0))
         peak = int(np.argmax(power[1:]) + 1)
-        total = float(np.sqrt(np.trapz(power, freqs)))
+        total = float(np.sqrt(np.trapezoid(power, freqs)))
         series.append(_line(sig.label, freqs[1:], density[1:]))
         rows.append([sig.label, _num(freqs[peak]), _num(density[peak]), _num(total), _num(float(np.median(density[1:])))])
     if not series:

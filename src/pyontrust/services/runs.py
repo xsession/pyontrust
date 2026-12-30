@@ -76,7 +76,7 @@ class RunRegistry:
         return run_id
 
     def finish(self, run_id: str, outcome: str, summary: dict[str, Any] | None = None,
-               artifacts: list[str] | None = None) -> None:
+               artifacts: list[str] | None = None, kind: str | None = None) -> None:
         if outcome not in OUTCOMES or outcome == "running":
             raise ValueError(f"invalid outcome {outcome!r}")
         with self._lock, self._conn() as c:
@@ -86,9 +86,10 @@ class RunRegistry:
             merged = {**json.loads(row["summary"] or "{}"), **(summary or {})}
             started = datetime.fromisoformat(row["started_at"])
             duration = (datetime.now(timezone.utc) - started).total_seconds()
-            c.execute("UPDATE runs SET finished_at=?, duration_s=?, outcome=?, summary=?, artifacts=? WHERE id=?",
+            c.execute("UPDATE runs SET finished_at=?, duration_s=?, outcome=?, summary=?, artifacts=?, "
+                      "kind=COALESCE(?, kind) WHERE id=?",
                       (_now(), round(duration, 2), outcome, json.dumps(merged, default=str),
-                       json.dumps(artifacts or []), run_id))
+                       json.dumps(artifacts or []), kind, run_id))
 
     def record(self, tool: str, kind: str, outcome: str, actor: dict[str, str] | None = None,
                summary: dict[str, Any] | None = None, artifacts: list[str] | None = None) -> str:

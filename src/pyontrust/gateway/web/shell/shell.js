@@ -16,7 +16,8 @@
   const status = document.getElementById('platform-status');
   const statusLabel = document.getElementById('status-label');
   const statusDetail = document.getElementById('status-detail');
-  let activeTool = 'diag';
+  const defaultTool = document.getElementById('app-shell').dataset.defaultTool;
+  let activeTool = defaultTool;
   let pending = '';                              // the address the frame was last sent to
   let loadTimer = 0;
 
@@ -24,7 +25,7 @@
 
   function normaliseTool(value) {
     const candidate = String(value || '').replace(/^#\/?/, '').split(/[/?&]/)[0];
-    return linkFor(candidate) ? candidate : 'diag';
+    return linkFor(candidate) ? candidate : defaultTool;
   }
 
   function closeNavigation({restoreFocus = false} = {}) {
@@ -142,6 +143,11 @@
   }).catch(() => {});
   window.addEventListener('hashchange', () => selectTool(location.hash, {updateHistory: false}));
   window.addEventListener('popstate', event => selectTool(event.state?.tool || location.hash, {updateHistory: false}));
+
+  // A page that changed who works on which device says so, and the header follows at once.
+  window.addEventListener('message', event => {
+    if (event.source === frame.contentWindow && event.origin === location.origin && event.data?.type === 'pyontrust:session') pollStatus();
+  });
 
   // Bench-wide activity: one endpoint reports every busy tool (registry-driven).
   async function pollStatus() {

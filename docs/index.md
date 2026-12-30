@@ -21,9 +21,9 @@ simulated instruments. Licence: MIT.
 - **Results as files** — every run writes a report, the verdict, a summary
   and the complete trace as CSV.
 - **Bench files** — your instruments and their calibration, described once.
-- **Web UI** — HIL Dashboard, Lab Bench, CAN Bus, Waveforms (oscilloscope
-  and generator), Thermal, Microscopy, 3D Scan, Spectroscopy, CSV Plotter,
-  FlowLab (tests from blocks), Artifacts and Configuration.
+- **Web UI** — Home, HIL Dashboard, Lab Bench, CAN Bus, Oscilloscope (with
+  spectrum and generator), Thermal, Microscopy, 3D Scan, Spectroscopy, CSV Plotter,
+  FlowLab (tests from blocks), Test results and Configuration.
 - **Simulated instruments** — everything can be tried without hardware, and
   simulated results are marked as such.
 - **HTTP API and command line** — for scripts and CI.
