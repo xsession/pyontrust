@@ -1,0 +1,26 @@
+{
+  "page": "usb",
+  "about": "Shows what goes over USB in words: the requests a device is asked, its descriptors, its data, and what went wrong.",
+  "tabs": {
+    "computer": "Records what this computer and a device say to each other, at any speed. Linux only; Windows records with USBPcap.",
+    "wire": "Reads low and full speed from D+ and D− with an Analog Discovery, also between two devices that are not this computer.",
+    "file": "Opens a capture from Wireshark or a hardware analyser, or a made-up example."
+  },
+  "sections": {
+    "What is wrong": "The mistakes of the capture, the same ones together. A click goes to the first of them.",
+    "Devices": "Each device that was seen, with what its descriptors say. A name is only there if the capture has the start of the device.",
+    "Transfers": "Every request and every piece of data in order. Choose one to see its descriptors and bytes."
+  },
+  "fields": {
+    "usb-device": { "help": "The device to listen to. Its bus is recorded, and only what belongs to it is kept. Plug it in after the start to see how it begins: then choose all devices.", "advanced": false },
+    "wire-device": { "help": "The Analog Discovery whose digital inputs are connected to the bus.", "advanced": false },
+    "wire-dp": { "help": "The digital input that D+ (green wire) is connected to.", "advanced": false },
+    "wire-dm": { "help": "The digital input that D− (white wire) is connected to.", "advanced": false },
+    "wire-speed": { "help": "Found out from the wire that is high while the bus rests. Choose it if the bus is never at rest.", "advanced": false },
+    "wire-seconds": { "help": "How long to listen. Full speed is seen in short pieces, so longer catches more of them.", "advanced": false },
+    "usb-file": { "help": "A pcap or pcapng file with USB traffic, up to 500 MB.", "advanced": false },
+    "only-bad": { "help": "Shows only transfers that failed or were damaged.", "advanced": false },
+    "no-idle": { "help": "Leaves out transfers without data, and questions that the device answered with “nothing yet”.", "advanced": false },
+    "usb-filter": { "help": "Shows transfers that have all of these words in their text, address, or data as hex.", "advanced": false }
+  }
+}

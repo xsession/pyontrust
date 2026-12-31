@@ -21,7 +21,7 @@ import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Iterator, Optional, Sequence
 
 # ── Constants (dwf.h / dwfconstants.py) ────────────────────────────────
 
@@ -46,8 +46,10 @@ TRIGSRC_VALUES = {
 }
 
 ACQMODE_SINGLE = 0   # acqmodeSingle
+ACQMODE_RECORD = 3   # acqmodeRecord: without an end, read while it runs
 ENUMFILTER_ALL = 0   # enumfilterAll
 DECI_ANALOG_OUT_CHANNELS = 2   # DECIAnalogOutChannelCount
+DECI_ANALOG_IN_BUFFER = 7      # DECIAnalogInBufferSize
 GENERATOR_CHANNELS = 2         # W1 and W2; the SDK counts the V+ / V- supplies as analog outputs 3 and 4
 GENERATOR_LIMIT_V = 5.0        # what W1 and W2 can put out, offset and amplitude together
 
@@ -146,6 +148,7 @@ def _set_prototypes(dwf: ctypes.CDLL) -> None:
     proto("FDwfEnumAnalogInChannels", [c_int, p_int])
     proto("FDwfEnumConfig", [c_int, p_int])
     proto("FDwfEnumConfigInfo", [c_int, c_int, p_int])
+    proto("FDwfDeviceConfigOpen", [c_int, c_int, p_int])
     proto("FDwfEnumDeviceIsOpened", [c_int, p_int])
     proto("FDwfDeviceOpen", [c_int, p_int])
     proto("FDwfDeviceClose", [c_int])
@@ -164,6 +167,26 @@ def _set_prototypes(dwf: ctypes.CDLL) -> None:
     proto("FDwfAnalogInStatusSamplesLeft", [c_int, p_int])
     proto("FDwfAnalogInTriggerSourceSet", [c_int, c_int])
     proto("FDwfAnalogInTriggerLevelSet", [c_int, c_double])
+    proto("FDwfAnalogInStatusRecord", [c_int, p_int, p_int, p_int])
+    proto("FDwfAnalogInChannelFilterSet", [c_int, c_int, c_int])
+    proto("FDwfAnalogInBufferSizeInfo", [c_int, p_int, p_int])
+
+    # Logic analyser (DigitalIn)
+    c_uint, c_ubyte = ctypes.c_uint, ctypes.c_ubyte
+    proto("FDwfDigitalInReset", [c_int])
+    proto("FDwfDigitalInInternalClockInfo", [c_int, p_double])
+    proto("FDwfDigitalInDividerSet", [c_int, c_uint])
+    proto("FDwfDigitalInSampleFormatSet", [c_int, c_int])
+    proto("FDwfDigitalInBufferSizeInfo", [c_int, p_int])
+    proto("FDwfDigitalInBufferSizeSet", [c_int, c_int])
+    proto("FDwfDigitalInAcquisitionModeSet", [c_int, c_int])
+    proto("FDwfDigitalInTriggerSourceSet", [c_int, c_ubyte])
+    proto("FDwfDigitalInTriggerSet", [c_int, c_uint, c_uint, c_uint, c_uint])
+    proto("FDwfDigitalInTriggerPositionSet", [c_int, c_uint])
+    proto("FDwfDigitalInTriggerAutoTimeoutSet", [c_int, c_double])
+    proto("FDwfDigitalInConfigure", [c_int, c_int, c_int])
+    proto("FDwfDigitalInStatus", [c_int, c_int, ctypes.POINTER(c_ubyte)])
+    proto("FDwfDigitalInStatusData", [c_int, ctypes.c_void_p, c_int])
 
     # Generator (AnalogOut) — node-based API used by the official samples
     proto("FDwfAnalogOutNodeEnableSet", [c_int, c_int, c_int, c_int])
@@ -274,17 +297,29 @@ class WaveformDevice:
         msg = buf.value.decode("utf-8", errors="replace").strip()
         return f"{context}: {msg}" if msg else context
 
-    def open(self) -> None:
+    def open(self, scope_memory: bool = False) -> None:
+        """*scope_memory*: the device shares its memory out so that the scope has the most of it, and the generator less."""
         dwf = load_dwf_library()
         _set_prototypes(dwf)
         self._dwf = dwf
         hdwf = ctypes.c_int(0)
-        ret = dwf.FDwfDeviceOpen(ctypes.c_int(self.index), ctypes.byref(hdwf))
+        if scope_memory:
+            ret = dwf.FDwfDeviceConfigOpen(self.index, self._most_scope_memory(dwf), ctypes.byref(hdwf))
+        else:
+            ret = dwf.FDwfDeviceOpen(ctypes.c_int(self.index), ctypes.byref(hdwf))
         if not ret or hdwf.value == 0:
             raise DwfError(self._last_error(f"FDwfDeviceOpen(index={self.index}) failed"))
         self._hdwf = int(hdwf.value)
         # Manual configure mode: setters must not auto-start the device.
         dwf.FDwfDeviceAutoConfigureSet(self._hdwf, 0)
+
+    def _most_scope_memory(self, dwf: Any) -> int:
+        count, size, sizes = ctypes.c_int(0), ctypes.c_int(0), []
+        dwf.FDwfEnumConfig(self.index, ctypes.byref(count))
+        for i in range(count.value):
+            dwf.FDwfEnumConfigInfo(i, DECI_ANALOG_IN_BUFFER, ctypes.byref(size))
+            sizes.append(int(size.value))
+        return sizes.index(max(sizes)) if sizes else 0
 
     def close(self) -> None:
         if self._dwf is not None and self._hdwf:
@@ -396,6 +431,100 @@ class WaveformDevice:
         left = ctypes.c_int(0)
         dwf.FDwfAnalogInStatusSamplesLeft(self.handle, ctypes.byref(left))
         return max(int(left.value), 0)
+
+    def scope_stream(self, channels: Sequence[int], rate_hz: float, range_v: dict[int, float], stop: Callable[[], bool]) -> Iterator[tuple[list[Any], int]]:
+        """Samples without a gap until *stop* says so: ``([volts of each channel as an array], samples lost before them)``."""
+        import numpy as np
+
+        dwf, h = self._dwf, self.handle
+        assert dwf is not None
+        for ch in range(2):
+            dwf.FDwfAnalogInChannelEnableSet(h, ch, int(ch in channels))
+        for ch in channels:
+            dwf.FDwfAnalogInChannelRangeSet(h, ch, float(range_v[ch]))
+            dwf.FDwfAnalogInChannelFilterSet(h, ch, 1)                              # the mean of what lies between two samples, not one point of it
+        least, most = ctypes.c_int(0), ctypes.c_int(0)
+        dwf.FDwfAnalogInBufferSizeInfo(h, ctypes.byref(least), ctypes.byref(most))
+        dwf.FDwfAnalogInBufferSizeSet(h, most.value)                                # a scope capture before may have left a small one
+        dwf.FDwfAnalogInAcquisitionModeSet(h, ACQMODE_RECORD)
+        dwf.FDwfAnalogInFrequencySet(h, float(rate_hz))
+        dwf.FDwfAnalogInRecordLengthSet(h, -1.0)
+        dwf.FDwfAnalogInTriggerSourceSet(h, 0)
+        if not dwf.FDwfAnalogInConfigure(h, 1, 0):
+            raise DwfError(self._last_error("FDwfAnalogInConfigure(reconfigure) failed"))
+        time.sleep(0.15)                                                           # the front end settles
+        self.scope_start()
+        sts, some, lost, bad = ctypes.c_byte(0), ctypes.c_int(0), ctypes.c_int(0), ctypes.c_int(0)
+        try:
+            while not stop():
+                if not dwf.FDwfAnalogInStatus(h, 1, ctypes.byref(sts)):
+                    raise DwfError(self._last_error("the device stopped answering"))
+                dwf.FDwfAnalogInStatusRecord(h, ctypes.byref(some), ctypes.byref(lost), ctypes.byref(bad))
+                if not some.value:
+                    time.sleep(0.001)
+                    continue
+                out = []
+                for ch in channels:
+                    v = np.empty(some.value)
+                    dwf.FDwfAnalogInStatusData(h, ch, v.ctypes.data_as(ctypes.POINTER(ctypes.c_double)), some.value)
+                    out.append(v)
+                yield out, int(lost.value) + int(bad.value)
+        finally:
+            dwf.FDwfAnalogInConfigure(h, 0, 0)
+            dwf.FDwfAnalogInAcquisitionModeSet(h, ACQMODE_SINGLE)
+            for ch in channels:
+                dwf.FDwfAnalogInChannelFilterSet(h, ch, 0)
+
+    # -- logic analyser ----------------------------------------------------
+
+    def _logic_setup(self, rate_hz: float) -> float:
+        dwf, h = self._dwf, self.handle
+        assert dwf is not None
+        if getattr(dwf, "FDwfDigitalInConfigure", None) is None:
+            raise DwfError("this WaveForms SDK has no logic analyser")
+        clock = ctypes.c_double(0)
+        dwf.FDwfDigitalInReset(h)
+        dwf.FDwfDigitalInInternalClockInfo(h, ctypes.byref(clock))
+        if not clock.value:
+            raise DwfError(self._last_error("this device has no digital inputs"))
+        divider = max(1, round(clock.value / rate_hz))
+        dwf.FDwfDigitalInDividerSet(h, divider)
+        dwf.FDwfDigitalInSampleFormatSet(h, 16)
+        dwf.FDwfDigitalInAcquisitionModeSet(h, ACQMODE_SINGLE)
+        return float(clock.value) / divider
+
+    def logic_capture(self, rate_hz: float, fall: int = 0, rise: int = 0, timeout_s: float = 1.0) -> tuple[Any, float, bool]:
+        """One full buffer of the 16 inputs: (samples, rate, triggered). *fall* and *rise* are masks of inputs that start it;
+        without such an edge it starts after *timeout_s*."""
+        import numpy as np
+
+        rate = self._logic_setup(rate_hz)
+        dwf, h = self._dwf, self.handle
+        assert dwf is not None
+        size = ctypes.c_int(0)
+        dwf.FDwfDigitalInBufferSizeInfo(h, ctypes.byref(size))
+        dwf.FDwfDigitalInBufferSizeSet(h, size.value)
+        if fall or rise:
+            dwf.FDwfDigitalInTriggerSourceSet(h, TRIGSRC_VALUES["detector_digital_in"])
+            dwf.FDwfDigitalInTriggerSet(h, 0, 0, rise, fall)
+            dwf.FDwfDigitalInTriggerPositionSet(h, size.value - size.value // 32)          # a little from before it
+        dwf.FDwfDigitalInTriggerAutoTimeoutSet(h, 0.0)
+        if not dwf.FDwfDigitalInConfigure(h, 1, 1):
+            raise DwfError(self._last_error("FDwfDigitalInConfigure failed"))
+        sts = ctypes.c_ubyte(0)
+        end = time.monotonic() + timeout_s + size.value / rate
+        while time.monotonic() < end:
+            if not dwf.FDwfDigitalInStatus(h, 1, ctypes.byref(sts)):
+                raise DwfError(self._last_error("the device stopped answering"))
+            if DWF_STATE_NAMES.get(sts.value) == "done":
+                break
+            time.sleep(0.0005)
+        else:
+            dwf.FDwfDigitalInConfigure(h, 0, 0)
+            return np.empty(0, np.uint16), rate, False
+        out = np.empty(size.value, np.uint16)
+        dwf.FDwfDigitalInStatusData(h, out.ctypes.data_as(ctypes.c_void_p), out.nbytes)
+        return out, rate, True
 
     # -- signal generator --------------------------------------------------
 

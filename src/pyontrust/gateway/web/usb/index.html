@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⑂ USB analyser — pyontrust</title>
+<link rel="stylesheet" href="/static/shell/tokens.css">
+<link rel="stylesheet" href="/static/shell/components.css">
+<link rel="stylesheet" href="/usb/static/usb.css">
+<link rel="stylesheet" href="/static/shell/ui-foundation.css">
+<link rel="stylesheet" href="/static/shell/host-theme.css">
+<script src="/static/shell/host-theme.js"></script>
+</head>
+<body>
+<main class="container">
+<header class="page-head">
+  <h1 data-page-title>⑂ USB analyser</h1>
+  <div class="tabs">
+    <button class="tab-btn active" type="button" data-tab="computer">This computer</button>
+    <button class="tab-btn" type="button" data-tab="wire">On the wire</button>
+    <button class="tab-btn" type="button" data-tab="file">File</button>
+  </div>
+</header>
+
+<section class="tab-panel panel" id="tab-computer">
+  <div class="bar-row">
+    <label class="grow">Device<select id="usb-device"><option value="0:0">All devices</option></select></label>
+    <button class="btn btn-primary" type="button" id="live-start">Listen</button>
+    <button class="btn btn-secondary" type="button" id="live-unlock" hidden>Turn the USB monitor on…</button>
+  </div>
+  <p id="live-why" class="status-line"></p>
+</section>
+<section class="tab-panel panel" id="tab-wire" hidden>
+  <div class="bar-row">
+    <label>Analog Discovery<select id="wire-device"><option value="-1">The first one</option></select></label>
+    <label>D+ on DIO<input id="wire-dp" type="number" min="0" max="15" value="0"></label>
+    <label>D− on DIO<input id="wire-dm" type="number" min="0" max="15" value="1"></label>
+    <label>Speed<select id="wire-speed"><option value="auto">find out</option><option value="low">low, 1.5 Mbit/s</option><option value="full">full, 12 Mbit/s</option></select></label>
+    <label>For (s)<input id="wire-seconds" type="number" min="1" max="60" value="5"></label>
+    <button class="btn btn-primary" type="button" id="wire-start">Listen</button>
+  </div>
+  <p class="muted">Connect GND, D+ and D− with short wires. High speed (480 Mbit/s) cannot be read this way: take “This computer”, or open the file of a high speed analyser.</p>
+</section>
+<section class="tab-panel panel" id="tab-file" hidden>
+  <div class="bar-row">
+    <label class="grow">Capture file<input id="usb-file" type="file" accept=".pcap,.pcapng,.cap"></label>
+    <button class="btn btn-secondary" type="button" id="usb-example">Show the example</button>
+  </div>
+  <p class="muted">pcap or pcapng from Wireshark, USBPcap, tcpdump, or a hardware analyser.</p>
+</section>
+
+<div class="bar-row" id="run-row">
+  <span id="run-state" class="chip" role="status" aria-live="polite">Nothing captured yet</span>
+  <button class="btn btn-danger" type="button" id="usb-stop" hidden>Stop</button>
+  <span id="run-note" class="muted"></span>
+  <span class="grow"></span>
+  <a class="btn btn-secondary" id="usb-save" href="/usb/api/save.pcap" hidden>⬇ Save for Wireshark</a>
+</div>
+
+<div id="result" hidden>
+  <div class="panel" id="findings-panel"><div class="panel-head"><h2>What is wrong</h2></div><div id="findings"></div></div>
+  <div class="panel"><div class="panel-head"><h2>Devices</h2></div><div id="devices" class="scroll"></div></div>
+  <div class="panel">
+    <div class="panel-head"><h2>Transfers</h2><span id="shown" class="muted"></span>
+      <label class="inline"><input id="only-bad" type="checkbox"> only mistakes</label>
+      <label class="inline"><input id="no-idle" type="checkbox" checked> hide empty ones</label>
+      <input id="usb-filter" type="search" placeholder="filter: descriptor, 1.7, IN, 55 AA…" aria-label="Filter the transfers"></div>
+    <div class="split"><div id="rows" class="scroll list" tabindex="0" aria-label="Transfers"></div><aside id="detail" class="detail"><p class="muted">Choose a transfer to see what is in it.</p></aside></div>
+  </div>
+</div>
+</main>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script type="module" src="/usb/static/usb.js"></script>
+<script src="/static/shell/ui-foundation.js"></script>
+</body>
+</html>

@@ -19,8 +19,9 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 import numpy as np
 from flask import Blueprint, Response, jsonify, request, send_from_directory
@@ -43,13 +44,15 @@ IDLE_CLOSE_S = 300.0               # close unused device handles after 5 min
 
 
 class _Session:
-    __slots__ = ("device", "lock", "last_used", "generating")
+    __slots__ = ("device", "lock", "last_used", "generating", "holder", "away")
 
     def __init__(self, device: Any) -> None:
         self.device = device
         self.lock = threading.Lock()   # serialize configure→read per handle
         self.last_used = time.monotonic()
         self.generating: set[int] = set()   # generator outputs that are on
+        self.holder = ""                    # what listens for long, and has the lock while it does
+        self.away = False                   # another process has the device open: see lend()
 
 
 _REGISTRY: dict[int, _Session] = {}
@@ -73,12 +76,12 @@ class _NoDeviceError(RuntimeError):
 
 
 def _get_session(device_index: int) -> _Session:
-    from pyontrust.instruments.dwf_waveforms import WaveformDevice
+    from pyontrust.instruments.dwf_waveforms import DwfError, WaveformDevice
 
     with _REGISTRY_LOCK:
         # reap idle sessions first (cheap; keeps the registry bounded)
         now = time.monotonic()
-        for idx in [i for i, s in _REGISTRY.items() if not s.generating and now - s.last_used > IDLE_CLOSE_S]:
+        for idx in [i for i, s in _REGISTRY.items() if not s.generating and not s.holder and now - s.last_used > IDLE_CLOSE_S]:
             try:
                 _REGISTRY[idx].device.close()
             except Exception:  # noqa: BLE001 — best-effort close
@@ -86,6 +89,8 @@ def _get_session(device_index: int) -> _Session:
             del _REGISTRY[idx]
 
         sess = _REGISTRY.get(device_index)
+        if sess is not None and sess.away:
+            raise DwfError(f"the device is in use: {sess.holder}. Stop it there first")
         if sess is None:
             dev = WaveformDevice(index=device_index)
             dev.open()  # raises DwfError with the SDK's message on failure
@@ -94,6 +99,61 @@ def _get_session(device_index: int) -> _Session:
             logger.info("waveforms: opened device index=%d", device_index)
         sess.last_used = time.monotonic()
         return sess
+
+
+@contextmanager
+def hold(device_index: int, who: str) -> Iterator[Any]:
+    """The open device for a long listen by another tool; the pages that want it meanwhile are told who has it."""
+    sess = _get_session(_resolve_index(device_index))
+    if not sess.lock.acquire(timeout=0.5):
+        raise RuntimeError(f"the device is in use{': ' + sess.holder if sess.holder else ''}")
+    sess.holder = who
+    try:
+        yield sess.device
+    finally:
+        sess.holder = ""
+        _touch(sess)
+        sess.lock.release()
+
+
+@contextmanager
+def lend(device_index: int, who: str) -> Iterator[str]:
+    """The serial number of a device that another process will open. This one closes it, and leaves it alone until the end."""
+    from pyontrust.instruments.dwf_waveforms import DwfError, enumerate_devices
+
+    serials = {int(d.index): d.serial for d in enumerate_devices()}
+    index = _resolve_index(device_index)
+    if index not in serials:
+        raise DwfError(f"device index {index} not found")
+    with _REGISTRY_LOCK:
+        sess = _REGISTRY.get(index)
+        if sess is not None and (sess.holder or sess.generating):
+            raise RuntimeError(f"the device is in use: {sess.holder}. Stop it there first" if sess.holder else "the generator of this device is on: switch it off on the Oscilloscope page, or take another device")
+        if sess is not None:
+            if not sess.lock.acquire(timeout=0.5):
+                raise RuntimeError("the device is in use")
+            try:
+                sess.device.close()
+            finally:
+                sess.lock.release()
+        away = _Session(None)
+        away.holder, away.away = who, True
+        _REGISTRY[index] = away
+    try:
+        yield serials[index]
+    finally:
+        with _REGISTRY_LOCK:
+            _REGISTRY.pop(index, None)
+
+
+def _generator_lock(sess: _Session) -> Any:
+    """The generator is apart from the inputs: while another tool listens, an output can still be switched, above all off."""
+    return nullcontext() if sess.holder else sess.lock
+
+
+def _free(sess: _Session) -> None:
+    if sess.holder:
+        raise RuntimeError(f"the device is in use: {sess.holder}. Stop it there first")
 
 
 def generating() -> dict[int, list[int]]:
@@ -175,6 +235,7 @@ def _capture(
     dev = sess.device
     t0 = time.monotonic()
 
+    _free(sess)
     with sess.lock:
         dev.scope_configure(
             channels=tuple(channels),
@@ -392,7 +453,7 @@ def gen_configure() -> Response:
     if not ok:
         return jsonify({"ok": False, "error": why}), 409
 
-    with sess.lock:
+    with _generator_lock(sess):
         try:
             sess.device.gen_set(
                 channel=channel, function=function, freq_hz=freq_hz,
@@ -430,7 +491,7 @@ def gen_start() -> Response:
     if not ok:
         return jsonify({"ok": False, "error": why}), 409
 
-    with sess.lock:
+    with _generator_lock(sess):
         try:
             sess.device.gen_start(channels=tuple(channels))
             sess.generating.update(channels)
@@ -462,7 +523,7 @@ def gen_stop() -> Response:
     if not ok:
         return jsonify({"ok": False, "error": why}), 409
 
-    with sess.lock:
+    with _generator_lock(sess):
         try:
             sess.device.gen_stop(channels=tuple(channels))
             sess.generating.difference_update(channels)

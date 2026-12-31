@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ USB-C Power Delivery — pyontrust</title>
+<link rel="stylesheet" href="/static/shell/tokens.css">
+<link rel="stylesheet" href="/static/shell/components.css">
+<link rel="stylesheet" href="/usbpd/static/usbpd.css">
+<link rel="stylesheet" href="/static/shell/ui-foundation.css">
+<link rel="stylesheet" href="/static/shell/host-theme.css">
+<script src="/static/shell/host-theme.js"></script>
+</head>
+<body>
+<main class="container">
+<header class="page-head"><h1 data-page-title>⚡ USB-C Power Delivery</h1></header>
+
+<section class="panel">
+  <div class="panel-head"><h2>Listen</h2></div>
+  <div class="bar-row">
+    <label>Analog Discovery<select id="pd-device"><option value="-1">The first one</option></select></label>
+    <label>CC on<select id="pd-cc"><option value="0">channel 1, VBUS on channel 2</option><option value="1">channel 2, VBUS on channel 1</option></select></label>
+    <label>VBUS probe<select id="pd-probe"><option value="1">1:1, up to 25 V</option><option value="10">10:1, up to 48 V</option><option value="0">VBUS is not connected</option></select></label>
+    <label>For (s)<input id="pd-seconds" type="number" min="1" max="600" value="30"></label>
+    <label>CC threshold (V)<input id="pd-threshold" type="number" min="0.3" max="0.8" step="0.05" value="0.55"></label>
+    <button class="btn btn-primary" type="button" id="pd-start">Listen</button>
+    <button class="btn btn-danger" type="button" id="pd-stop" hidden>Stop</button>
+    <span class="grow"></span>
+    <button class="btn btn-secondary" type="button" id="pd-example">Show the example</button>
+    <label class="btn btn-secondary file">Open a CSV…<input id="pd-file" type="file" accept=".csv,.txt"></label>
+  </div>
+  <p class="muted">Start listening, then plug in. Connect GND, CC and VBUS through a USB-C breakout board; only one of CC1 and CC2 is in use, depending on how the plug lies. Nothing is sent to the charger.</p>
+  <p class="warn-line">The inputs of the Analog Discovery bear 25 V. With a charger of more than 100 W, VBUS can reach 28, 36 or 48 V: use a 10:1 probe.</p>
+</section>
+
+<div class="bar-row">
+  <span id="pd-state" class="chip" role="status" aria-live="polite">Nothing captured yet</span>
+  <span id="pd-note" class="muted"></span>
+</div>
+
+<div id="pd-result" hidden>
+  <div class="grid-2">
+    <section class="panel"><div class="panel-head"><h2>Agreed</h2></div><div id="contract"></div><div id="pd-findings"></div></section>
+    <section class="panel"><div class="panel-head"><h2>Offered</h2></div><div id="offers" class="scroll"></div></section>
+  </div>
+  <section class="panel"><div class="panel-head"><h2>VBUS</h2><span id="vbus-now" class="muted"></span></div><canvas id="vbus-plot" role="img" aria-label="VBUS over time, with the messages"></canvas></section>
+  <section class="panel">
+    <div class="panel-head"><h2>Messages</h2><span id="pd-shown" class="muted"></span><label class="inline"><input id="pd-acks" type="checkbox"> show GoodCRC</label><button class="btn btn-secondary" type="button" id="pd-save">⬇ Save</button></div>
+    <div class="split"><div id="pd-rows" class="scroll list" tabindex="0" aria-label="Messages"></div><aside id="pd-detail" class="detail"><p class="muted">Choose a message to see its content and its signal.</p></aside></div>
+  </section>
+</div>
+
+<section class="panel" id="ports-panel" hidden><div class="panel-head"><h2>USB-C ports of this computer</h2></div><div id="ports"></div></section>
+</main>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script type="module" src="/usbpd/static/usbpd.js"></script>
+<script src="/static/shell/ui-foundation.js"></script>
+</body>
+</html>

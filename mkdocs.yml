@@ -34,6 +34,7 @@ nav:
   - Modules:
       - Finding your way (tools, tabs, settings): modules/ui-guide.md
       - SDR - HackRF One: modules/sdr-hackrf.md
+      - USB and USB-C power: modules/usb.md
       - Mobile Spectroscopy: modules/mobile-spectroscopy.md
       - Mobile Stereo3D Tracking: modules/mobile-stereo3d-tracking.md
       - Acoustic Noise Localization: modules/mobile-acoustics-noise-localization.md

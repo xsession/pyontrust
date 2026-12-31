@@ -52,6 +52,8 @@ The self-test runs when you press **Run self-test**, or when you open **Station*
 |---|---|---|
 | **Oscilloscope** | `/waveforms/` | Oscilloscope, spectrum analyser and [signal generator](#oscilloscope-the-signal-generator) for Digilent WaveForms hardware such as the Analog Discovery. |
 | **CAN Bus** | `/can/` | Captures, sends, filters, decodes and exports CAN traffic. Includes CANopen tools (NMT, SDO read and write, object dictionary). |
+| **USB** | `/usb/` | What goes over USB, in words: requests, descriptors, data and mistakes, from this computer, a capture file, or D+ and D− with an Analog Discovery. See [USB](modules/usb.md). |
+| **USB-C power** | `/usbpd/` | What a USB-C charger and a device agree on, and whether VBUS follows, with an Analog Discovery. See [USB-C power](modules/usb.md#the-usb-c-power-page). |
 | **Device registers** | `/ifdoc/` | A control panel for the registers and messages of a device's interfaces. |
 | **SDR** | `/sdr/` | HackRF One: live spectrum and waterfall, sweeps, IQ recordings, FM / AM reception. See [SDR](modules/sdr-hackrf.md). |
 | **Thermal** | `/thermal/` | Shows the thermal camera live. Click the picture for a point, drag for a rectangle; **Measure** tests these regions against their limits, **Track** records them over a long time. **History** keeps the reports. |

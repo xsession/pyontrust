@@ -237,7 +237,7 @@ cd android-camera && ./build.sh            # → build/pyontrust-camera.apk
 ## Web UI
 
 One Flask gateway serves all tools, in the order of the work: Home; Diagnostic,
-Lab Bench, Station; Oscilloscope, CAN Bus, Device registers, SDR, Thermal,
+Lab Bench, Station; Oscilloscope, CAN Bus, USB, USB-C power, Device registers, SDR, Thermal,
 Microscopy, 3D Scan, Spectroscopy; HIL Dashboard, Configuration, FlowLab; Test
 results, CSV Plotter. See the
 [User guide](docs/user-guide.md).

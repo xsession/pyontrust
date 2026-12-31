@@ -1,0 +1,21 @@
+{
+  "page": "usbpd",
+  "about": "Listens to the CC wire of a USB-C connection: what the charger offers, what the device takes, what the cable carries, and whether VBUS follows.",
+  "tabs": {},
+  "sections": {
+    "Listen": "How the Analog Discovery is connected. Start it before plugging in: charger and device agree within the first second.",
+    "Agreed": "The voltage and current that charger and device settled on, held against the measured VBUS, and what went wrong on the way.",
+    "Offered": "What the charger can supply, in its own order. The line that the device chose is marked.",
+    "VBUS": "The supply voltage over time; each upright line is a message.",
+    "Messages": "The talk in order. Choose a message to see its content and the voltage of the CC wire during it.",
+    "USB-C ports of this computer": "What Linux knows about the ports of this computer itself."
+  },
+  "fields": {
+    "pd-device": { "help": "The Analog Discovery that listens. Its scope page has to wait meanwhile.", "advanced": false },
+    "pd-cc": { "help": "Which scope input is on the CC wire; VBUS is on the other.", "advanced": false },
+    "pd-probe": { "help": "The divider at the VBUS input. Without one, at most 25 V: chargers of more than 100 W can go higher.", "advanced": false },
+    "pd-seconds": { "help": "How long to listen, unless it is stopped before.", "advanced": false },
+    "pd-threshold": { "help": "Where a high is told from a low on CC. The middle of the usual swing of 1.1 V; change it only if the signal is weak.", "advanced": true },
+    "pd-acks": { "help": "Every message is confirmed with a GoodCRC. They are left out here; a missing one is always told.", "advanced": false }
+  }
+}

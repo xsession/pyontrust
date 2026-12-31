@@ -247,7 +247,7 @@
       const tabs = [...bar.querySelectorAll(ANYTAB)].filter(t => t.parentElement === bar);
       const about = h('p', { class: 'ug-ui ug-tab-about', role: 'note' });
       const say = () => {
-        const active = tabs.find(t => t.classList.contains('active') || t.getAttribute('aria-selected') === 'true') || tabs[0];
+        const active = tabs.find(t => t.classList.contains('active')) || tabs.find(t => t.getAttribute('aria-selected') === 'true') || tabs[0];
         const text = (active && help.tabs?.[tabKey(active)]) || '';
         about.textContent = text;
         about.hidden = !text;

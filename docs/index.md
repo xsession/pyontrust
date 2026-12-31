@@ -22,7 +22,7 @@ simulated instruments. Licence: MIT.
   and the complete trace as CSV.
 - **Bench files** — your instruments and their calibration, described once.
 - **Web UI** — Home, HIL Dashboard, Lab Bench, CAN Bus, Oscilloscope (with
-  spectrum and generator), Thermal, Microscopy, 3D Scan, Spectroscopy, CSV Plotter,
+  spectrum and generator), USB and USB-C power, Thermal, Microscopy, 3D Scan, Spectroscopy, CSV Plotter,
   FlowLab (tests from blocks), Test results and Configuration.
 - **Simulated instruments** — everything can be tried without hardware, and
   simulated results are marked as such.
